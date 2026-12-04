@@ -1,0 +1,400 @@
+// Shared recording and inspection service (FOUND-900, DEC-017, DEC-018, DEC-019).
+//
+// Transport-independent: CLI, MCP, hook and viewer processes call this module
+// directly with their own `Db` handle. It has no Tauri, display or executor
+// dependency and no operation that dispatches, retries or supervises work:
+// reopening a database only reads what is stored.
+//
+// Write coordination: each process opens the project database in WAL mode with
+// a busy timeout (`Db::open`). `append_report` validates first, then runs one
+// IMMEDIATE transaction that classifies the report identity and allocates the
+// next per-run sequence, so concurrent writers serialize on SQLite's write lock
+// and never observe or create gaps.
+//
+// Read side: `run_records` merges legacy desktop events (`events`, provenance
+// `legacy`) and versioned reports (`reports`, provenance = source tier) into one
+// ordered view; `inspect_run` derives coverage, lost-contact and pending control
+// request state from the stored records on every read. Projections are never
+// persisted, so a rejected append cannot leave a partial projection behind.
+
+use std::collections::BTreeMap;
+
+use chrono::{DateTime, Utc};
+use rusqlite::{params, OptionalExtension, Transaction, TransactionBehavior};
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+use uuid::Uuid;
+
+use event_model::event::RunEvent;
+use event_model::report::{
+    CaptureCapability, ControlPhase, ControlRequest, CoverageRecord, DuplicateCheck, Provenance,
+    ReportBody, ReportEnvelope, ReportValidationError,
+};
+
+use crate::repositories::events::{EventRepoError, EventRepository};
+use crate::sqlite::Db;
+
+#[derive(Debug, Error)]
+pub enum RecordError {
+    #[error("invalid report: {0}")]
+    Invalid(#[from] ReportValidationError),
+
+    /// The identity is already stored with different content (DEC-018).
+    #[error("report_id `{0}` already recorded with different content")]
+    Conflict(String),
+
+    #[error("SQLite error: {0}")]
+    Sqlite(#[from] rusqlite::Error),
+
+    #[error("JSON error: {0}")]
+    Json(#[from] serde_json::Error),
+
+    #[error("legacy event log error: {0}")]
+    Legacy(#[from] EventRepoError),
+}
+
+/// Acknowledgment of a durable append. Both variants mean the report is stored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "outcome", rename_all = "snake_case")]
+pub enum AppendAck {
+    /// New report stored at this per-run sequence.
+    Appended { sequence: u64 },
+    /// Identical retry of an already stored report; nothing was appended.
+    Duplicate { sequence: u64 },
+}
+
+impl AppendAck {
+    pub fn sequence(self) -> u64 {
+        match self {
+            AppendAck::Appended { sequence } | AppendAck::Duplicate { sequence } => sequence,
+        }
+    }
+}
+
+/// Acknowledgment of a control request creation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RequestAck {
+    Created,
+    Duplicate,
+}
+
+/// Position of a record in the merged per-run view. Legacy desktop events and
+/// versioned reports have independent sequences; the merged order is every
+/// legacy event first, then every report. (No v1 producer writes both stores
+/// for the same run, so no cross-store interleaving is invented.)
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(tag = "store", content = "sequence", rename_all = "snake_case")]
+pub enum RecordPosition {
+    Legacy(u64),
+    Report(u64),
+}
+
+/// Durable cursor for backfill-then-follow: pass the last position seen.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecordCursor {
+    pub legacy: u64,
+    pub report: u64,
+}
+
+impl RecordCursor {
+    pub fn advance(&mut self, position: RecordPosition) {
+        match position {
+            RecordPosition::Legacy(s) => self.legacy = self.legacy.max(s),
+            RecordPosition::Report(s) => self.report = self.report.max(s),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "store", rename_all = "snake_case")]
+pub enum RecordItem {
+    Legacy { event: RunEvent },
+    Report { report: ReportEnvelope, received_at: DateTime<Utc> },
+}
+
+/// One entry of the merged legacy + report view.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RunRecord {
+    pub position: RecordPosition,
+    pub provenance: Provenance,
+    pub item: RecordItem,
+}
+
+/// Pending control request with the latest reported phase, if any.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PendingRequest {
+    pub request: ControlRequest,
+    /// `None` = requested but not yet delivered.
+    pub last_phase: Option<ControlPhase>,
+}
+
+/// Derived inspection state for one run. Coverage and contact are reported
+/// separately from execution status: lost contact never implies an outcome.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RunInspection {
+    pub run_id: Uuid,
+    pub legacy_event_count: u64,
+    pub report_count: u64,
+    /// Highest report sequence (0 = none). Gapless from 1.
+    pub last_report_sequence: u64,
+    /// Latest reported status per capture capability.
+    pub coverage: Vec<CoverageRecord>,
+    /// Set while the most recent owner-related report is `contact_lost`: the
+    /// last accepted state stays visible but is stale/unknown.
+    pub contact_lost_since: Option<DateTime<Utc>>,
+    /// Requests without a `declined` or `outcome_observed` report.
+    pub pending_requests: Vec<PendingRequest>,
+}
+
+/// Shared recording/inspection service over one database handle.
+pub struct Recorder<'db> {
+    db: &'db Db,
+}
+
+impl<'db> Recorder<'db> {
+    pub fn new(db: &'db Db) -> Self {
+        Self { db }
+    }
+
+    fn begin_immediate(&self) -> Result<Transaction<'_>, rusqlite::Error> {
+        Transaction::new_unchecked(self.db.conn(), TransactionBehavior::Immediate)
+    }
+
+    /// Validate and durably append one report.
+    ///
+    /// Invalid reports and identity conflicts return an error and write nothing.
+    /// An identical retry is acknowledged with the original sequence.
+    pub fn append_report(&self, report: &ReportEnvelope) -> Result<AppendAck, RecordError> {
+        report.validate()?;
+        let envelope_json = serde_json::to_string(report)?;
+
+        let tx = self.begin_immediate()?;
+        let existing: Option<(String, i64)> = tx
+            .query_row(
+                "SELECT envelope_json, sequence FROM reports WHERE report_id = ?1",
+                params![report.report_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+
+        if let Some((json, sequence)) = existing {
+            let stored: ReportEnvelope = serde_json::from_str(&json)?;
+            return match ReportEnvelope::classify_duplicate(Some(&stored), report) {
+                DuplicateCheck::Duplicate => Ok(AppendAck::Duplicate { sequence: sequence as u64 }),
+                _ => Err(RecordError::Conflict(report.report_id.clone())),
+            };
+            // `tx` drops here and rolls back: nothing was written.
+        }
+
+        let run_id = report.run_id.to_string();
+        let sequence: i64 = tx.query_row(
+            "SELECT COALESCE(MAX(sequence), 0) + 1 FROM reports WHERE run_id = ?1",
+            params![run_id],
+            |r| r.get(0),
+        )?;
+        tx.execute(
+            "INSERT INTO reports (report_id, run_id, sequence, schema_version, source_tier, mode, \
+             body_kind, owner_session_id, task_cycle_id, envelope_json, received_at) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+            params![
+                report.report_id,
+                run_id,
+                sequence,
+                report.schema_version,
+                report.source.as_str(),
+                mode_str(report),
+                report.body.kind_str(),
+                report.owner.session_id,
+                report.task_cycle.as_ref().map(|c| c.cycle_id.to_string()),
+                envelope_json,
+                Utc::now().to_rfc3339(),
+            ],
+        )?;
+        tx.commit()?;
+        Ok(AppendAck::Appended { sequence: sequence as u64 })
+    }
+
+    /// Store a pending control request for its owner session. Same identity
+    /// rules as reports, keyed by `request_id`.
+    pub fn create_control_request(&self, request: &ControlRequest) -> Result<RequestAck, RecordError> {
+        request.validate()?;
+        let json = serde_json::to_string(request)?;
+        let tx = self.begin_immediate()?;
+        let existing: Option<String> = tx
+            .query_row(
+                "SELECT request_json FROM control_requests WHERE request_id = ?1",
+                params![request.request_id.to_string()],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if let Some(stored) = existing {
+            let a: serde_json::Value = serde_json::from_str(&stored)?;
+            let b = serde_json::to_value(request)?;
+            return if a == b {
+                Ok(RequestAck::Duplicate)
+            } else {
+                Err(RecordError::Conflict(request.request_id.to_string()))
+            };
+        }
+        let action = serde_json::to_value(request.action)?;
+        let origin = serde_json::to_value(request.origin)?;
+        tx.execute(
+            "INSERT INTO control_requests (request_id, run_id, owner_session_id, action, origin, \
+             schema_version, request_json, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                request.request_id.to_string(),
+                request.run_id.to_string(),
+                request.owner_session_id,
+                action.as_str(),
+                origin.as_str(),
+                request.schema_version,
+                json,
+                request.created_at.to_rfc3339(),
+            ],
+        )?;
+        tx.commit()?;
+        Ok(RequestAck::Created)
+    }
+
+    /// Reports for a run with sequence greater than `after`, ascending.
+    pub fn reports_after(
+        &self,
+        run_id: Uuid,
+        after: u64,
+        limit: u32,
+    ) -> Result<Vec<(u64, ReportEnvelope, DateTime<Utc>)>, RecordError> {
+        let mut stmt = self.db.conn().prepare(
+            "SELECT sequence, envelope_json, received_at FROM reports \
+             WHERE run_id = ?1 AND sequence > ?2 ORDER BY sequence ASC LIMIT ?3",
+        )?;
+        let rows = stmt
+            .query_map(params![run_id.to_string(), after as i64, limit], |r| {
+                Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        rows.into_iter()
+            .map(|(seq, json, received)| {
+                Ok((seq as u64, serde_json::from_str(&json)?, parse_ts(&received)))
+            })
+            .collect()
+    }
+
+    /// Merged legacy + report view after `cursor`, at most `limit` records.
+    /// Legacy events come first, then reports (see `RecordPosition`).
+    pub fn run_records(
+        &self,
+        run_id: Uuid,
+        cursor: RecordCursor,
+        limit: u32,
+    ) -> Result<Vec<RunRecord>, RecordError> {
+        let mut out = Vec::new();
+        let legacy = EventRepository::new(self.db)
+            .list_events_for_run(run_id, cursor.legacy.min(u32::MAX as u64) as u32, limit)?;
+        // Legacy sequences are gapless from 1 per run, so offset == sequence - 1.
+        for (i, event) in legacy.into_iter().enumerate() {
+            out.push(RunRecord {
+                position: RecordPosition::Legacy(cursor.legacy + i as u64 + 1),
+                provenance: Provenance::Legacy,
+                item: RecordItem::Legacy { event },
+            });
+        }
+        let remaining = limit.saturating_sub(out.len() as u32);
+        if remaining > 0 {
+            for (seq, report, received_at) in self.reports_after(run_id, cursor.report, remaining)? {
+                out.push(RunRecord {
+                    position: RecordPosition::Report(seq),
+                    provenance: report.provenance(),
+                    item: RecordItem::Report { report, received_at },
+                });
+            }
+        }
+        Ok(out)
+    }
+
+    /// Reports recorded for one ralphloop task cycle, in per-run order.
+    pub fn task_cycle_reports(&self, cycle_id: Uuid) -> Result<Vec<ReportEnvelope>, RecordError> {
+        let mut stmt = self.db.conn().prepare(
+            "SELECT envelope_json FROM reports WHERE task_cycle_id = ?1 ORDER BY run_id, sequence",
+        )?;
+        let rows = stmt
+            .query_map(params![cycle_id.to_string()], |r| r.get::<_, String>(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        rows.iter().map(|j| Ok(serde_json::from_str(j)?)).collect()
+    }
+
+    /// Derive inspection state for a run from stored records only.
+    pub fn inspect_run(&self, run_id: Uuid) -> Result<RunInspection, RecordError> {
+        let conn = self.db.conn();
+        let legacy_event_count: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM events WHERE run_id = ?1",
+            params![run_id.to_string()],
+            |r| r.get(0),
+        )?;
+
+        let reports = self.reports_after(run_id, 0, u32::MAX)?;
+        let mut coverage: BTreeMap<String, CoverageRecord> = BTreeMap::new();
+        let mut contact_lost_since = None;
+        let mut phases: BTreeMap<Uuid, ControlPhase> = BTreeMap::new();
+        for (_, report, _) in &reports {
+            for c in &report.coverage {
+                coverage.insert(capability_key(c.capability), c.clone());
+            }
+            match &report.body {
+                ReportBody::ContactLost { last_contact_at, .. } => {
+                    contact_lost_since.get_or_insert(*last_contact_at);
+                }
+                ReportBody::Control { request_id, phase, .. } => {
+                    phases.insert(*request_id, *phase);
+                    contact_lost_since = None;
+                }
+                _ => contact_lost_since = None,
+            }
+        }
+
+        let mut stmt = conn.prepare(
+            "SELECT request_json FROM control_requests WHERE run_id = ?1 ORDER BY created_at, request_id",
+        )?;
+        let requests = stmt
+            .query_map(params![run_id.to_string()], |r| r.get::<_, String>(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut pending_requests = Vec::new();
+        for json in requests {
+            let request: ControlRequest = serde_json::from_str(&json)?;
+            let last_phase = phases.get(&request.request_id).copied();
+            if !matches!(last_phase, Some(ControlPhase::Declined | ControlPhase::OutcomeObserved)) {
+                pending_requests.push(PendingRequest { request, last_phase });
+            }
+        }
+
+        Ok(RunInspection {
+            run_id,
+            legacy_event_count: legacy_event_count as u64,
+            report_count: reports.len() as u64,
+            last_report_sequence: reports.last().map(|(s, _, _)| *s).unwrap_or(0),
+            coverage: coverage.into_values().collect(),
+            contact_lost_since,
+            pending_requests,
+        })
+    }
+}
+
+fn mode_str(report: &ReportEnvelope) -> &'static str {
+    match report.mode {
+        event_model::report::RecordMode::Real => "real",
+        event_model::report::RecordMode::Simulation => "simulation",
+    }
+}
+
+fn capability_key(c: CaptureCapability) -> String {
+    serde_json::to_value(c)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
+fn parse_ts(s: &str) -> DateTime<Utc> {
+    DateTime::parse_from_rfc3339(s)
+        .map(|d| d.with_timezone(&Utc))
+        .unwrap_or_default()
+}

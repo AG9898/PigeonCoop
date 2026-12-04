@@ -1,7 +1,8 @@
 // SQLite connection setup and migrations.
 
-use rusqlite::Connection;
+use rusqlite::{Connection, TransactionBehavior};
 use std::path::Path;
+use std::time::Duration;
 use thiserror::Error;
 
 /// Versioned, embedded migrations. Each tuple is (version, sql).
@@ -21,6 +22,10 @@ pub enum DbError {
     Migration(String),
 }
 
+/// How long a writer waits for another process's write lock before failing
+/// with `SQLITE_BUSY` (DEC-017 multi-process write coordination).
+pub const BUSY_TIMEOUT: Duration = Duration::from_secs(10);
+
 /// Connection wrapper used by all repository modules.
 pub struct Db {
     conn: Connection,
@@ -28,8 +33,16 @@ pub struct Db {
 
 impl Db {
     /// Open (or create) a database file at `path` and run pending migrations.
+    ///
+    /// Every process (CLI, MCP, hook, viewer, desktop) opens the project database
+    /// directly (DEC-017): the connection uses WAL journaling and a busy timeout
+    /// so concurrent writers queue on SQLite's write lock instead of failing.
     pub fn open<P: AsRef<Path>>(path: P) -> Result<Self, DbError> {
         let conn = Connection::open(path)?;
+        // Busy timeout first so switching to WAL also waits for other writers.
+        conn.busy_timeout(BUSY_TIMEOUT)?;
+        conn.query_row("PRAGMA journal_mode = WAL", [], |r| r.get::<_, String>(0))?;
+        conn.execute_batch("PRAGMA synchronous = NORMAL;")?;
         let mut db = Db { conn };
         db.run_migrations()?;
         Ok(db)
@@ -51,10 +64,15 @@ impl Db {
     }
 
     /// Run all pending versioned migrations in order.
-    /// Already-applied versions are skipped (idempotent).
+    /// Already-applied versions are skipped (idempotent). Runs inside one
+    /// IMMEDIATE transaction so processes opening a fresh database at the same
+    /// time apply each migration exactly once.
     fn run_migrations(&mut self) -> Result<(), DbError> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
         // Bootstrap the migrations tracking table if it doesn't exist yet.
-        self.conn.execute_batch(
+        tx.execute_batch(
             "CREATE TABLE IF NOT EXISTS migrations (
                 version     INTEGER PRIMARY KEY,
                 applied_at  TEXT NOT NULL
@@ -62,7 +80,7 @@ impl Db {
         )?;
 
         for (version, sql) in MIGRATIONS {
-            let already_applied: bool = self.conn.query_row(
+            let already_applied: bool = tx.query_row(
                 "SELECT COUNT(*) FROM migrations WHERE version = ?1",
                 [version],
                 |row| row.get::<_, u32>(0),
@@ -72,16 +90,17 @@ impl Db {
                 continue;
             }
 
-            self.conn.execute_batch(sql).map_err(|e| {
+            tx.execute_batch(sql).map_err(|e| {
                 DbError::Migration(format!("migration v{version} failed: {e}"))
             })?;
 
-            self.conn.execute(
+            tx.execute(
                 "INSERT INTO migrations (version, applied_at) VALUES (?1, ?2)",
                 rusqlite::params![version, chrono::Utc::now().to_rfc3339()],
             )?;
         }
 
+        tx.commit()?;
         Ok(())
     }
 }
@@ -141,6 +160,11 @@ mod tests {
         let db = Db::open(&path).expect("file db");
         let t = tables(&db);
         assert!(t.contains(&"workflows".to_string()));
+        let mode: String = db
+            .conn()
+            .query_row("PRAGMA journal_mode", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(mode, "wal", "file databases use WAL for multi-process writers");
         drop(db);
         let _ = std::fs::remove_file(&path);
     }

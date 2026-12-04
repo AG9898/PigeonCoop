@@ -6,3 +6,4 @@ mod workflows;
 mod runs;
 mod events;
 mod settings;
+mod recording;

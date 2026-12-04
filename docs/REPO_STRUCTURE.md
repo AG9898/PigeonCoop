@@ -150,8 +150,9 @@ crates/
       001_initial_schema.sql
       002_assistant_reports.sql  # Versioned report + control request tables (EVENT-900, DEC-018)
     src/
+      recording.rs       # Shared Recorder: append, merged view, inspection (FOUND-900, DEC-019)
       repositories/
-      sqlite/
+      sqlite/            # Db open (WAL + busy timeout) and migrations
   simulation/
     src/
 
@@ -214,7 +215,9 @@ Execution coordinator, scheduler, state machine logic, and run control.
 Boundary layer for CLI-backed execution and future adapters.
 
 ### `crates/persistence`
-SQLite access, repositories, and migration-related concerns.
+SQLite access, repositories, and migration-related concerns. `recording.rs` is the
+transport-independent recording/inspection service shared by future CLI, MCP,
+hook and viewer processes (DEC-019); it has no Tauri or executor dependency.
 
 ### `crates/simulation`
 Currently a placeholder. DEC-014 changes its target to isolated mock routing,

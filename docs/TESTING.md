@@ -142,7 +142,7 @@ cargo test -p runtime-adapters --test live_agent_claude -- --ignored --nocapture
 The `persistence` crate has tests at two levels:
 
 **Inline tests** (in each module):
-- `sqlite/mod.rs` — `Db::open_in_memory`, migration idempotency, all expected tables created, file-based DB, upgrade from a v1-only database keeps legacy events readable without tiers, `reports` table rejects duplicate `report_id`/sequence, unknown tiers, `replay` mode and non-assertion simulation rows (EVENT-900)
+- `sqlite/mod.rs` — `Db::open_in_memory`, migration idempotency, all expected tables created, file-based DB opens in WAL mode, upgrade from a v1-only database keeps legacy events readable without tiers, `reports` table rejects duplicate `report_id`/sequence, unknown tiers, `replay` mode and non-assertion simulation rows (EVENT-900)
 - `repositories/workflows.rs` — save/get, missing returns None, list all, versioning, specific version, delete
 - `repositories/runs.rs` — create/get, missing returns None, update status, list for workflow, empty list, get_active_runs
 - `repositories/events.rs` — append/get, duplicate event_id rejected, list in sequence order, pagination, get_event_by_id missing, list_for_node filters, demo workflow replay, sequence numbers per run
@@ -153,6 +153,7 @@ The `persistence` crate has tests at two levels:
 - `runs.rs` — full lifecycle progression (Created → Validating → Running → Paused → Succeeded), Cancelled and Failed terminal states, cross-workflow isolation, get_active_runs excludes all terminal statuses, all non-terminal statuses included in active, workspace_root preserved verbatim
 - `events.rs` — causation/correlation ID round-trip, node_id Some/None both preserved, cross-run isolation, empty run returns empty list, complex payload JSON, list_for_node empty when no node events, per-run sequence independence
 - `settings.rs` — null/integer/float/bool/array JSON primitives, similar key names isolated, overwrite preserves sibling keys, list ordering is lexicographic, idempotent set_setting, deeply nested object
+- `recording.rs` (FOUND-900) — gapless per-run sequences, identical retry acknowledged without a row, conflicting `report_id` rejected, invalid report leaves rows and projection unchanged, merged legacy-then-report view, cursor backfill/follow, task-cycle query, `contact_lost` as a coverage gap (no run status written), control request pending until outcome, reopening the database only reads. `concurrent_writer_processes_get_unique_ids_and_gapless_sequences` re-executes the test binary as 4 writer processes (`contention_writer_child`, a no-op without its env vars) against one temporary WAL database and checks unique identities and gapless sequences for two runs. It and the reopen test use temporary files (removed afterwards) because they verify multi-process and restart behavior.
 
 **Running specific test groups:**
 ```bash
@@ -160,6 +161,7 @@ cargo test -p persistence tests::workflows   # workflow CRUD
 cargo test -p persistence tests::runs        # run CRUD + status
 cargo test -p persistence tests::events      # event log append/query
 cargo test -p persistence tests::settings    # key-value settings
+cargo test -p persistence tests::recording   # shared Recorder + multi-process contention
 ```
 
 ### Versioned report contract (EVENT-900)

@@ -25,8 +25,9 @@ record (`hook`, `transcript`, `artifact`, `assistant_report`), typed redaction
 gaps, worktree base/branch references for task cycles, and a versioned JSON
 Schema for worker summaries. EVENT-900 implements these as a **separate versioned
 report contract** (section 7, DEC-018) alongside the unchanged legacy envelope.
-Shared append/ingestion services and clients that produce reports are follow-up
-tasks (FOUND-900, FOUND-901, ADAPT-901); today nothing in the desktop writes them.
+The shared append/inspection service is `persistence::recording::Recorder`
+(FOUND-900, DEC-019); clients that produce reports are follow-up tasks (FOUND-901,
+ADAPT-901). The desktop still writes only legacy events.
 
 Preserve legacy traces without backfilling invented ownership, complete coverage,
 or outcomes. See [INTEGRATION_CONTRACT.md](INTEGRATION_CONTRACT.md), DEC-014 and DEC-017.
@@ -709,8 +710,15 @@ incoming report with the stored report of the same id by canonical JSON value:
 
 Migration `002_assistant_reports.sql` adds the `reports` table (primary key
 `report_id`, `UNIQUE(run_id, sequence)`, CHECK constraints for tier, mode and
-simulation-only-assertions) and the `control_requests` table. The concurrent
-append transaction (WAL, busy timeout, sequence allocation) is FOUND-900.
+simulation-only-assertions) and the `control_requests` table.
+
+`Recorder::append_report` (FOUND-900, DEC-019) validates, then classifies and
+allocates `MAX(sequence)+1` for the run inside one IMMEDIATE transaction on a WAL
+database with a busy timeout. It returns `Appended { sequence }` or
+`Duplicate { sequence }`; invalid or conflicting reports write nothing. Sequences
+are gapless from 1 per run under concurrent writer processes. The merged view
+(`run_records`) lists legacy events first (provenance `legacy`), then reports,
+resumable from a `RecordCursor { legacy, report }`.
 
 ### 7.3 Control requests
 

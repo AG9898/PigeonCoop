@@ -53,6 +53,10 @@ coordinate through SQLite itself (DEC-017): each process opens the project
 database in WAL mode with a busy timeout, and report-identity uniqueness plus
 per-run sequence allocation happen inside the append transaction. No recorder
 daemon is required in v1, and none would gain orchestration authority.
+Implemented (FOUND-900, DEC-019): `persistence::recording::Recorder` provides the
+append, merged legacy/report record view, task-cycle query and read-time run
+inspection (coverage, lost contact, pending requests). It has no dispatch path;
+the legacy desktop executor keeps writing `events` through `EventRepository`.
 
 Capture is hook-first: Claude Code and Codex hooks and session transcripts feed
 the recorder, with assistant reports stored as a separate assertion tier. Pending

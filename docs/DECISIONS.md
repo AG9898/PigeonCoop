@@ -992,6 +992,59 @@ projections. FOUND-903 emits `RedactionGap` records. ADAPT-901 maps hook and
 transcript capture to tiers and coverage. ADAPT-900 requests worker summaries with
 the v1 schema. Breaking changes require a new schema version file.
 
+## DEC-019 — Shared recording service and merged record view (FOUND-900)
+
+**Date:** 2026-12-04
+
+**Status:** accepted; implemented in `crates/persistence/src/recording.rs`.
+CLI/MCP surfaces that call it remain pending (FOUND-901, FOUND-902).
+
+**Context:** DEC-017/DEC-018 require multi-process writers without a daemon,
+idempotent appends, gapless per-run order and one view over legacy desktop
+events and new reports. Open points were where the service lives, how the two
+stores are ordered relative to each other, how followers resume, and whether
+derived projections are stored.
+
+**Decision:**
+
+1. **Location.** `persistence::recording::Recorder` is the transport-independent
+   service (no Tauri, display or executor dependency). No new crate: the
+   persistence crate already has no desktop dependency.
+2. **Write coordination.** `Db::open` sets a 10 s busy timeout, `journal_mode=WAL`
+   and `synchronous=NORMAL` for every file database (desktop included), and
+   applies migrations inside one IMMEDIATE transaction so simultaneous first
+   opens migrate once. `append_report` validates, then in one IMMEDIATE
+   transaction classifies `report_id` (DEC-018) and inserts at
+   `MAX(sequence)+1` for the run. Invalid reports and conflicts write nothing;
+   identical retries return `Duplicate` with the stored sequence.
+   `create_control_request` follows the same identity rules keyed by `request_id`.
+3. **Merged view.** `run_records` returns legacy `events` rows (provenance
+   `legacy`) first, then `reports` rows (provenance = source tier). The stores
+   keep independent sequences; no cross-store interleaving is inferred from
+   timestamps, and no v1 producer writes both stores for one run.
+   `RecordCursor { legacy, report }` is the durable backfill-then-follow position.
+4. **Projections are derived on read.** `inspect_run` computes latest coverage per
+   capability, `contact_lost_since` (set while the latest reports are
+   `contact_lost`; any later report clears it) and pending control requests
+   (no `declined`/`outcome_observed` report yet). Nothing derived is persisted,
+   so a rejected append cannot leave a partial projection, and reopening the
+   database never resolves, retries or dispatches anything.
+
+**Alternatives considered:** a new `recording` crate (deferred until CLI/MCP need
+a separate dependency surface); interleaving legacy and report rows by timestamp
+(rejected: producer clocks are not replay order); materialized projection tables
+(rejected for now: extra write paths that could diverge from the log); retrying
+`SQLITE_BUSY` in application code (unnecessary with busy timeout + IMMEDIATE).
+
+**Tradeoffs:** Projections re-read every report of a run; large runs will need
+indexed or cached projections later. WAL adds `-wal`/`-shm` side files next to the
+database and requires a local filesystem (not network shares).
+
+**Follow-up implications:** FOUND-901/FOUND-902 expose `Recorder` through CLI and
+MCP. FOUND-903 redacts before calling `append_report`. The desktop still writes
+legacy events through `EventRepository` and does not use `Recorder` until its
+migration task. Breaking projection changes need no migration (nothing stored).
+
 ## Open implementation details
 
 The accepted product direction is settled. Exact wire names, versioned payloads,

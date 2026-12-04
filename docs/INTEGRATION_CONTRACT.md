@@ -196,8 +196,12 @@ mode, coverage, redaction gaps, evidence references, task cycles, worker
 summaries and control requests: Rust types in `crates/event-model/src/report.rs`
 and `worker_summary.rs`, JSON Schemas in `schemas/*.v1.schema.json` with examples,
 and the additive SQLite migration `002_assistant_reports.sql`. See
-[EVENT_SCHEMA.md](EVENT_SCHEMA.md) §7. Shared append services, CLI/MCP commands
-and hook capture that produce these records remain pending (FOUND-900+).
+[EVENT_SCHEMA.md](EVENT_SCHEMA.md) §7. The shared append/inspection service is
+`persistence::recording::Recorder` (FOUND-900, DEC-019): WAL + busy-timeout write
+coordination, idempotent appends with gapless per-run sequences, a merged
+legacy/report view with a durable cursor, and read-time coverage, lost-contact
+and pending-request projections. CLI/MCP commands and hook capture that call it
+remain pending (FOUND-901+).
 
 Retain legacy desktop workflows and traces, mark their provenance/capture
 coverage as legacy/unspecified, and do not invent source evidence. Keep current
