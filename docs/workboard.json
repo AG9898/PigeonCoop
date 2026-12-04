@@ -1,7 +1,7 @@
 {
   "project": {
     "name": "PigeonCoop",
-    "updated_at": "2026-12-04T23:30:00Z",
+    "updated_at": "2026-12-04T23:59:00Z",
     "source_docs": [
       "docs/README.md",
       "docs/PRD.md",
@@ -3354,7 +3354,7 @@
         "docs/TESTING.md"
       ],
       "estimate": "M",
-      "status": "todo",
+      "status": "done",
       "priority": "high",
       "type": "implementation",
       "summary": "Redact captured content and enforce retention before persistence",

@@ -7,3 +7,4 @@ mod runs;
 mod events;
 mod settings;
 mod recording;
+mod redaction;

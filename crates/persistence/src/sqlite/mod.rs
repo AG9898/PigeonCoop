@@ -11,6 +11,7 @@ use thiserror::Error;
 static MIGRATIONS: &[(u32, &str)] = &[
     (1, include_str!("../../migrations/001_initial_schema.sql")),
     (2, include_str!("../../migrations/002_assistant_reports.sql")),
+    (3, include_str!("../../migrations/003_retention_prunes.sql")),
 ];
 
 #[derive(Debug, Error)]
@@ -129,7 +130,9 @@ mod tests {
             "control_requests",
             "events",
             "migrations",
+            "pruned_runs",
             "reports",
+            "retention_prunes",
             "runs",
             "settings",
             "workflow_versions",

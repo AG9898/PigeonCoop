@@ -1045,6 +1045,67 @@ MCP. FOUND-903 redacts before calling `append_report`. The desktop still writes
 legacy events through `EventRepository` and does not use `Recorder` until its
 migration task. Breaking projection changes need no migration (nothing stored).
 
+## DEC-020 — Ingest-time redaction, capture policy and retention prune (FOUND-903)
+
+**Date:** 2026-12-04
+
+**Status:** accepted; implemented in `crates/persistence/src/redaction.rs` and
+`recording.rs`, migration `003_retention_prunes.sql`.
+
+**Context:** DEC-017 §7 requires redaction before persistence, typed gaps,
+opt-in transcript capture, configurable retention with an explicit prune, and
+redacted exports. DEC-019 left open whether redaction runs in each transport or
+in the shared service, where the policy lives, and what a prune removes.
+
+**Decision:**
+
+1. **Location.** `Recorder::append_report` sanitizes a copy of every report with
+   the project policy, then validates, classifies identity and stores the
+   redacted form. Transports cannot bypass it. `export_run` re-applies the pass
+   with the current policy, including to legacy event payloads (gaps returned as
+   `legacy_redactions`, since legacy rows have no envelope).
+2. **Rules.** Strings under `/body` and `/coverage` only (identity, owner and
+   task-cycle fields are structural). Values inside `env`/`environment`/`env_vars`
+   objects are always removed; literal values (8+ bytes) of process environment
+   variables with sensitive names (`TOKEN`, `SECRET`, `PASSWORD`, `API_KEY`,
+   `AUTH`, ...) are removed anywhere (`environment_value`, rule `env.<NAME>`).
+   Project path globs match `path`/`file`/`file_path` keys and remove every
+   sibling string (`path_glob`). Built-in patterns (private keys, GitHub, AWS,
+   `sk-` API keys, Slack, Google, JWT, bearer, URL credentials, secret
+   assignments) and project regexes follow. Matches become `[redacted]`; each
+   rule/field pair adds one gap with byte count and rule id, never the text.
+3. **Policy storage.** `CapturePolicy { full_transcript, retention_days,
+   user_patterns, path_globs }` in settings key `capture_policy`, read on every
+   append so all processes share it. Defaults: transcript content off, keep
+   forever. `set_capture_policy` compiles rules first and rejects invalid ones.
+4. **Transcripts.** With capture off, transcript-tier activity payloads are
+   replaced by `{}` and `transcript` coverage is set to `partial` with a reason.
+   No new `RedactionReason` is introduced (no wire schema change).
+5. **Prune.** `prune(now)` is refused without `retention_days`. Otherwise one
+   IMMEDIATE transaction deletes `reports` and `control_requests` rows of runs
+   whose newest record is older than the cutoff (runs are never partially
+   pruned, keeping sequences gapless) and inserts a `retention_prunes` row plus
+   `pruned_runs` rows, even when nothing expired. `inspect_run.pruned_by` and
+   `export_run.pruned_by` surface it. Legacy `events`/`runs` rows are untouched.
+
+**Alternatives considered:** redacting in each CLI/MCP/hook adapter (rejected:
+bypassable and duplicated); a new `capture_disabled` redaction reason (rejected:
+schema change; coverage already expresses missing capture); row-level prune by
+age (rejected: breaks gapless per-run order); recording prunes as run reports
+(rejected: prunes are project-scoped and the run's reports are being deleted).
+
+**Tradeoffs:** Pattern redaction can miss unknown secret shapes and can remove
+benign text (e.g. long `*_token` assignments). Identity comparison uses the
+redacted form, so a retry after a policy change may be a `Conflict`. Prune
+reads every report timestamp; large databases will need an index later.
+Prune is an explicit exception to append-only storage, bounded by policy.
+
+**Follow-up implications:** FOUND-901/FOUND-902 expose policy get/set, prune and
+export via CLI/MCP. ADAPT-901 should pass harness environment values to
+`Recorder::with_env_values` when the hook process environment differs from the
+harness's. Legacy desktop event redaction at ingest waits for the desktop
+migration to `Recorder`.
+
 ## Open implementation details
 
 The accepted product direction is settled. Exact wire names, versioned payloads,

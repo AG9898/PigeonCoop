@@ -712,6 +712,16 @@ Migration `002_assistant_reports.sql` adds the `reports` table (primary key
 `report_id`, `UNIQUE(run_id, sequence)`, CHECK constraints for tier, mode and
 simulation-only-assertions) and the `control_requests` table.
 
+Redaction (FOUND-903, DEC-020) happens inside `append_report` before validation:
+the stored envelope is the redacted one, with recorder-added `redactions` gaps
+appended after any producer-supplied gaps. Identity comparison uses the redacted
+form, so an identical retry under the same capture policy is still a `Duplicate`;
+a retry after the policy changed may be classified as a `Conflict`. Migration
+`003_retention_prunes.sql` adds `retention_prunes` and `pruned_runs` (additive;
+existing rows unchanged). No wire schema change: gaps use the EVENT-900
+`RedactionGap` shape and disabled transcript capture is reported through the
+existing `transcript` coverage record (`partial`).
+
 `Recorder::append_report` (FOUND-900, DEC-019) validates, then classifies and
 allocates `MAX(sequence)+1` for the run inside one IMMEDIATE transaction on a WAL
 database with a busy timeout. It returns `Appended { sequence }` or

@@ -154,6 +154,7 @@ The `persistence` crate has tests at two levels:
 - `events.rs` — causation/correlation ID round-trip, node_id Some/None both preserved, cross-run isolation, empty run returns empty list, complex payload JSON, list_for_node empty when no node events, per-run sequence independence
 - `settings.rs` — null/integer/float/bool/array JSON primitives, similar key names isolated, overwrite preserves sibling keys, list ordering is lexicographic, idempotent set_setting, deeply nested object
 - `recording.rs` (FOUND-900) — gapless per-run sequences, identical retry acknowledged without a row, conflicting `report_id` rejected, invalid report leaves rows and projection unchanged, merged legacy-then-report view, cursor backfill/follow, task-cycle query, `contact_lost` as a coverage gap (no run status written), control request pending until outcome, reopening the database only reads. `concurrent_writer_processes_get_unique_ids_and_gapless_sequences` re-executes the test binary as 4 writer processes (`contention_writer_child`, a no-op without its env vars) against one temporary WAL database and checks unique identities and gapless sequences for two runs. It and the reopen test use temporary files (removed afterwards) because they verify multi-process and restart behavior.
+- `redaction.rs` (FOUND-903) — seeds secrets (runtime-assembled token shapes, a sensitive env value, a project pattern, `.env` content, env-container values) into hook, command-output, transcript and artifact reports and asserts none appear in any database text column or in `export_run`; each redaction is a typed gap at the expected pointer/reason/rule in `redaction_gaps`, `run_records` and `inspect_run`; redacted retries stay idempotent; transcript content is dropped (coverage `partial`) until `full_transcript` is enabled; invalid policy patterns are rejected; prune is refused without retention, deletes only runs whose newest record is past the cutoff (a run with any newer record is kept whole), and every prune is recorded; export redacts legacy events.
 
 **Running specific test groups:**
 ```bash
@@ -162,6 +163,7 @@ cargo test -p persistence tests::runs        # run CRUD + status
 cargo test -p persistence tests::events      # event log append/query
 cargo test -p persistence tests::settings    # key-value settings
 cargo test -p persistence tests::recording   # shared Recorder + multi-process contention
+cargo test -p persistence tests::redaction   # redaction, transcript policy, prune, export
 ```
 
 ### Versioned report contract (EVENT-900)

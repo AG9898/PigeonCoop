@@ -4,6 +4,7 @@
 pub mod sqlite;
 pub mod repositories;
 pub mod recording;
+pub mod redaction;
 
 #[cfg(test)]
 mod tests;

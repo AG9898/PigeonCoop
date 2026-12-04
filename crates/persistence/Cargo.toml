@@ -13,3 +13,5 @@ tokio = { workspace = true }
 workflow-model = { path = "../workflow-model" }
 event-model = { path = "../event-model" }
 rusqlite = { workspace = true }
+regex = "1"
+glob = "0.3"

@@ -16,6 +16,12 @@
 // ordered view; `inspect_run` derives coverage, lost-contact and pending control
 // request state from the stored records on every read. Projections are never
 // persisted, so a rejected append cannot leave a partial projection behind.
+//
+// Redaction (FOUND-903, DEC-020): `append_report` sanitizes every report with the
+// project `CapturePolicy` (redaction.rs) before validation and identity checks,
+// so unredacted content never reaches the database. `export_run` re-applies the
+// same pass (including to legacy events). `prune` deletes report/request rows of
+// runs past the retention cutoff and records the prune itself.
 
 use std::collections::BTreeMap;
 
@@ -31,7 +37,12 @@ use event_model::report::{
     ReportBody, ReportEnvelope, ReportValidationError,
 };
 
+use crate::redaction::{
+    sensitive_process_env, CapturePolicy, PolicyError, Redactor, CAPTURE_POLICY_SETTING,
+};
 use crate::repositories::events::{EventRepoError, EventRepository};
+use crate::repositories::settings::{SettingsRepoError, SettingsRepository};
+use event_model::report::RedactionGap;
 use crate::sqlite::Db;
 
 #[derive(Debug, Error)]
@@ -51,6 +62,16 @@ pub enum RecordError {
 
     #[error("legacy event log error: {0}")]
     Legacy(#[from] EventRepoError),
+
+    #[error("capture policy error: {0}")]
+    Policy(#[from] PolicyError),
+
+    #[error("settings error: {0}")]
+    Settings(#[from] SettingsRepoError),
+
+    /// Prune requested while the project keeps records indefinitely.
+    #[error("no retention policy is configured for this project")]
+    NoRetentionPolicy,
 }
 
 /// Acknowledgment of a durable append. Both variants mean the report is stored.
@@ -145,27 +166,104 @@ pub struct RunInspection {
     pub contact_lost_since: Option<DateTime<Utc>>,
     /// Requests without a `declined` or `outcome_observed` report.
     pub pending_requests: Vec<PendingRequest>,
+    /// Number of typed redaction gaps across the run's reports.
+    pub redaction_count: u64,
+    /// Recorded prunes that removed this run's report/request rows.
+    pub pruned_by: Vec<Uuid>,
 }
+
+/// A redaction gap located at a report position.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LocatedGap {
+    pub position: RecordPosition,
+    pub gap: RedactionGap,
+}
+
+/// Recorded retention prune.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PruneRecord {
+    pub prune_id: Uuid,
+    pub executed_at: DateTime<Utc>,
+    pub retention_days: u32,
+    pub cutoff: DateTime<Utc>,
+    pub run_ids: Vec<Uuid>,
+    pub reports_deleted: u64,
+    pub requests_deleted: u64,
+}
+
+/// Redacted export of one run's merged records.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RunExport {
+    pub export_version: u32,
+    pub run_id: Uuid,
+    pub exported_at: DateTime<Utc>,
+    pub records: Vec<RunRecord>,
+    /// Gaps for legacy events (legacy rows have no envelope to carry them).
+    /// Report gaps are inside each report's `redactions`.
+    pub legacy_redactions: Vec<LocatedGap>,
+    /// Prunes that removed records of this run before the export.
+    pub pruned_by: Vec<Uuid>,
+}
+
+pub const RUN_EXPORT_VERSION: u32 = 1;
 
 /// Shared recording/inspection service over one database handle.
 pub struct Recorder<'db> {
     db: &'db Db,
+    /// Sensitive environment values removed wherever they appear.
+    env_values: Vec<(String, String)>,
 }
 
 impl<'db> Recorder<'db> {
+    /// Recorder that redacts the sensitive variables of this process's environment.
     pub fn new(db: &'db Db) -> Self {
-        Self { db }
+        Self { db, env_values: sensitive_process_env() }
+    }
+
+    /// Replace the environment values to redact (names are recorded as rule ids;
+    /// values never are). Used by adapters forwarding a harness environment and tests.
+    pub fn with_env_values(mut self, env_values: Vec<(String, String)>) -> Self {
+        self.env_values = env_values;
+        self
+    }
+
+    /// The project's capture policy (default: no transcript content, keep forever).
+    pub fn capture_policy(&self) -> Result<CapturePolicy, RecordError> {
+        match SettingsRepository::new(self.db).get_setting(CAPTURE_POLICY_SETTING)? {
+            Some(v) => Ok(serde_json::from_value(v)?),
+            None => Ok(CapturePolicy::default()),
+        }
+    }
+
+    /// Validate (compile) and store the project's capture policy.
+    pub fn set_capture_policy(&self, policy: &CapturePolicy) -> Result<(), RecordError> {
+        Redactor::new(policy, Vec::new())?;
+        SettingsRepository::new(self.db)
+            .set_setting(CAPTURE_POLICY_SETTING, &serde_json::to_value(policy)?)?;
+        Ok(())
+    }
+
+    fn redactor(&self) -> Result<(CapturePolicy, Redactor), RecordError> {
+        let policy = self.capture_policy()?;
+        let redactor = Redactor::new(&policy, self.env_values.clone())?;
+        Ok((policy, redactor))
     }
 
     fn begin_immediate(&self) -> Result<Transaction<'_>, rusqlite::Error> {
         Transaction::new_unchecked(self.db.conn(), TransactionBehavior::Immediate)
     }
 
-    /// Validate and durably append one report.
+    /// Redact, validate and durably append one report.
     ///
-    /// Invalid reports and identity conflicts return an error and write nothing.
-    /// An identical retry is acknowledged with the original sequence.
+    /// The report is sanitized with the project capture policy first; only the
+    /// redacted form is validated, compared and stored. Invalid reports and
+    /// identity conflicts return an error and write nothing. An identical retry
+    /// is acknowledged with the original sequence.
     pub fn append_report(&self, report: &ReportEnvelope) -> Result<AppendAck, RecordError> {
+        let (policy, redactor) = self.redactor()?;
+        let mut sanitized = report.clone();
+        redactor.sanitize_report(&policy, &mut sanitized);
+        let report = &sanitized;
         report.validate()?;
         let envelope_json = serde_json::to_string(report)?;
 
@@ -375,7 +473,164 @@ impl<'db> Recorder<'db> {
             coverage: coverage.into_values().collect(),
             contact_lost_since,
             pending_requests,
+            redaction_count: reports.iter().map(|(_, r, _)| r.redactions.len() as u64).sum(),
+            pruned_by: self.pruned_by(run_id)?,
         })
+    }
+
+    /// Typed redaction gaps of a run's stored reports, in report order.
+    pub fn redaction_gaps(&self, run_id: Uuid) -> Result<Vec<LocatedGap>, RecordError> {
+        Ok(self
+            .reports_after(run_id, 0, u32::MAX)?
+            .into_iter()
+            .flat_map(|(seq, report, _)| {
+                report
+                    .redactions
+                    .into_iter()
+                    .map(move |gap| LocatedGap { position: RecordPosition::Report(seq), gap })
+            })
+            .collect())
+    }
+
+    fn pruned_by(&self, run_id: Uuid) -> Result<Vec<Uuid>, RecordError> {
+        let mut stmt = self.db.conn().prepare(
+            "SELECT p.prune_id FROM pruned_runs p JOIN retention_prunes r ON r.prune_id = p.prune_id \
+             WHERE p.run_id = ?1 ORDER BY r.executed_at",
+        )?;
+        let ids = stmt
+            .query_map(params![run_id.to_string()], |r| r.get::<_, String>(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(ids.iter().filter_map(|s| s.parse().ok()).collect())
+    }
+
+    /// Export a run's merged records with the current redaction applied again,
+    /// including to legacy events, which were stored before redaction existed.
+    pub fn export_run(&self, run_id: Uuid) -> Result<RunExport, RecordError> {
+        let (policy, redactor) = self.redactor()?;
+        let mut records = self.run_records(run_id, RecordCursor::default(), u32::MAX)?;
+        let mut legacy_redactions = Vec::new();
+        for record in &mut records {
+            match &mut record.item {
+                RecordItem::Report { report, .. } => redactor.sanitize_report(&policy, report),
+                RecordItem::Legacy { event } => {
+                    let mut gaps = Vec::new();
+                    redactor.redact_value(&mut event.payload, "/payload", &mut gaps);
+                    legacy_redactions.extend(
+                        gaps.into_iter().map(|gap| LocatedGap { position: record.position, gap }),
+                    );
+                }
+            }
+        }
+        Ok(RunExport {
+            export_version: RUN_EXPORT_VERSION,
+            run_id,
+            exported_at: Utc::now(),
+            records,
+            legacy_redactions,
+            pruned_by: self.pruned_by(run_id)?,
+        })
+    }
+
+    /// Delete report and control request rows of runs whose newest record is
+    /// older than `now - retention_days`, and record the prune. Runs with any
+    /// newer record are kept whole (per-run sequences stay gapless). Legacy
+    /// desktop `events`/`runs` rows are not touched.
+    pub fn prune(&self, now: DateTime<Utc>) -> Result<PruneRecord, RecordError> {
+        let retention_days = self.capture_policy()?.retention_days.ok_or(RecordError::NoRetentionPolicy)?;
+        let cutoff = now - chrono::Duration::days(i64::from(retention_days));
+
+        let tx = self.begin_immediate()?;
+        let mut newest: BTreeMap<String, DateTime<Utc>> = BTreeMap::new();
+        {
+            let mut stmt = tx.prepare(
+                "SELECT run_id, received_at FROM reports \
+                 UNION ALL SELECT run_id, created_at FROM control_requests",
+            )?;
+            let rows = stmt
+                .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+                .collect::<Result<Vec<_>, _>>()?;
+            for (run, ts) in rows {
+                let ts = parse_ts(&ts);
+                let e = newest.entry(run).or_insert(ts);
+                *e = (*e).max(ts);
+            }
+        }
+        let expired: Vec<String> =
+            newest.into_iter().filter(|(_, ts)| *ts < cutoff).map(|(run, _)| run).collect();
+
+        let prune_id = Uuid::new_v4();
+        let mut reports_deleted = 0u64;
+        let mut requests_deleted = 0u64;
+        tx.execute(
+            "INSERT INTO retention_prunes (prune_id, executed_at, retention_days, cutoff, \
+             reports_deleted, requests_deleted) VALUES (?1, ?2, ?3, ?4, 0, 0)",
+            params![prune_id.to_string(), now.to_rfc3339(), retention_days, cutoff.to_rfc3339()],
+        )?;
+        for run in &expired {
+            reports_deleted += tx.execute("DELETE FROM reports WHERE run_id = ?1", params![run])? as u64;
+            requests_deleted +=
+                tx.execute("DELETE FROM control_requests WHERE run_id = ?1", params![run])? as u64;
+            tx.execute(
+                "INSERT INTO pruned_runs (run_id, prune_id) VALUES (?1, ?2)",
+                params![run, prune_id.to_string()],
+            )?;
+        }
+        tx.execute(
+            "UPDATE retention_prunes SET reports_deleted = ?2, requests_deleted = ?3 WHERE prune_id = ?1",
+            params![prune_id.to_string(), reports_deleted as i64, requests_deleted as i64],
+        )?;
+        tx.commit()?;
+
+        Ok(PruneRecord {
+            prune_id,
+            executed_at: now,
+            retention_days,
+            cutoff,
+            run_ids: expired.iter().filter_map(|r| r.parse().ok()).collect(),
+            reports_deleted,
+            requests_deleted,
+        })
+    }
+
+    /// Every recorded prune, oldest first.
+    pub fn prune_history(&self) -> Result<Vec<PruneRecord>, RecordError> {
+        let conn = self.db.conn();
+        let mut stmt = conn.prepare(
+            "SELECT prune_id, executed_at, retention_days, cutoff, reports_deleted, requests_deleted \
+             FROM retention_prunes ORDER BY executed_at, prune_id",
+        )?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, i64>(4)?,
+                    r.get::<_, i64>(5)?,
+                ))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut out = Vec::new();
+        for (id, executed, days, cutoff, reports, requests) in rows {
+            let mut stmt = conn.prepare("SELECT run_id FROM pruned_runs WHERE prune_id = ?1 ORDER BY run_id")?;
+            let run_ids = stmt
+                .query_map(params![id], |r| r.get::<_, String>(0))?
+                .collect::<Result<Vec<_>, _>>()?
+                .iter()
+                .filter_map(|s| s.parse().ok())
+                .collect();
+            out.push(PruneRecord {
+                prune_id: id.parse().unwrap_or_default(),
+                executed_at: parse_ts(&executed),
+                retention_days: days as u32,
+                cutoff: parse_ts(&cutoff),
+                run_ids,
+                reports_deleted: reports as u64,
+                requests_deleted: requests as u64,
+            });
+        }
+        Ok(out)
     }
 }
 

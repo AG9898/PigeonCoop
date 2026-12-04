@@ -189,6 +189,25 @@ content was removed. Full transcript capture is opt-in per project. Retention is
 configurable with an explicit prune command; exports apply the same redaction.
 All data stays on the local machine.
 
+Implemented (FOUND-903, DEC-020) in `persistence::redaction` and `Recorder`:
+`append_report` sanitizes every report before validation, identity checks and
+storage, so no caller can persist unredacted content. Rules cover strings under
+`/body` and `/coverage`: values inside `env`/`environment` objects and literal
+values of sensitive process environment variables (`environment_value`), project
+path globs matched against `path`/`file`/`file_path` keys (`path_glob`, sibling
+content removed), built-in secret/token patterns (`secret_pattern`) and project
+regexes (`user_pattern`). Each removal appends a `RedactionGap` (pointer, reason,
+rule id, byte count; never the text or pattern), visible through `run_records`,
+`redaction_gaps` and `inspect_run.redaction_count`. The project `CapturePolicy`
+lives in settings key `capture_policy` (`full_transcript` default false,
+`retention_days` default unset = keep). With transcript capture off, transcript-tier
+activity payloads are dropped and `transcript` coverage is `partial`.
+`prune(now)` deletes report/control-request rows only for runs whose newest
+record is past the cutoff and records itself in `retention_prunes`/`pruned_runs`
+(`inspect_run.pruned_by`); it is refused without a retention policy. `export_run`
+re-applies redaction, including to legacy events. CLI/MCP surfaces for policy,
+prune and export remain pending (FOUND-901/FOUND-902).
+
 ## 11. Compatibility and open implementation details
 
 EVENT-900 (DEC-018) defines the versioned wire contract for owner, source tier,

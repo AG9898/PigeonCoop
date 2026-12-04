@@ -149,8 +149,10 @@ crates/
     migrations/
       001_initial_schema.sql
       002_assistant_reports.sql  # Versioned report + control request tables (EVENT-900, DEC-018)
+      003_retention_prunes.sql   # Recorded retention prunes (FOUND-903, DEC-020)
     src/
-      recording.rs       # Shared Recorder: append, merged view, inspection (FOUND-900, DEC-019)
+      recording.rs       # Shared Recorder: append, merged view, inspection, export, prune (FOUND-900/903)
+      redaction.rs       # Capture policy + ingest-time redaction rules (FOUND-903, DEC-020)
       repositories/
       sqlite/            # Db open (WAL + busy timeout) and migrations
   simulation/
@@ -218,6 +220,8 @@ Boundary layer for CLI-backed execution and future adapters.
 SQLite access, repositories, and migration-related concerns. `recording.rs` is the
 transport-independent recording/inspection service shared by future CLI, MCP,
 hook and viewer processes (DEC-019); it has no Tauri or executor dependency.
+`redaction.rs` holds the per-project capture policy and the redaction pass that
+`Recorder` applies before every append and export (DEC-020).
 
 ### `crates/simulation`
 Currently a placeholder. DEC-014 changes its target to isolated mock routing,

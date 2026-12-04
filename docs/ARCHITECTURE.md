@@ -61,7 +61,11 @@ the legacy desktop executor keeps writing `events` through `EventRepository`.
 Capture is hook-first: Claude Code and Codex hooks and session transcripts feed
 the recorder, with assistant reports stored as a separate assertion tier. Pending
 control requests reach the owner through the same hooks. Content is redacted
-before persistence and each redaction is recorded as a gap.
+before persistence and each redaction is recorded as a gap. Implemented
+(FOUND-903, DEC-020): `Recorder::append_report` runs `persistence::redaction`
+with the project capture policy before validation, so the redaction stage is
+inside the shared append path rather than in each transport; exports re-apply it
+and retention prune is an explicit, recorded operation.
 
 Keep provenance and recording coverage distinct from RunStatus/NodeStatus.
 Lost contact cannot fabricate a terminal status. Legacy traces retain their
