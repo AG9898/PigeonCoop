@@ -148,6 +148,7 @@ crates/
   persistence/
     migrations/
       001_initial_schema.sql
+      002_assistant_reports.sql  # Versioned report + control request tables (EVENT-900, DEC-018)
     src/
       repositories/
       sqlite/
@@ -156,7 +157,12 @@ crates/
 
 schemas/
   workflow.schema.json
-  run-event.schema.json
+  run-event.schema.json             # Legacy desktop event envelope
+  assistant-report.v1.schema.json   # Versioned report envelope (EVENT-900, DEC-018)
+  worker-summary.v1.schema.json     # Ralphloop worker summary (DEC-017)
+  control-request.v1.schema.json    # Owner control request
+  examples/                         # valid-*/invalid-* examples per schema
+  validate-examples.sh              # ajv check of all examples
 
 assets/
   generated/

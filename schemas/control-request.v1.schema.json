@@ -1,0 +1,21 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "control-request.v1.schema.json",
+  "title": "ControlRequest v1",
+  "description": "Pending request to the owning assistant session (DEC-017 §4). A request is not execution evidence: it has an origin, not a source tier. Delivery, acknowledgment and outcome are separate assistant reports. Mirrors ControlRequest in crates/event-model/src/report.rs.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "request_id", "run_id", "owner_session_id", "action", "origin", "actor", "created_at"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "request_id": { "type": "string", "format": "uuid" },
+    "run_id": { "type": "string", "format": "uuid" },
+    "owner_session_id": { "type": "string", "pattern": "\\S" },
+    "action": { "enum": ["approve", "reject", "cancel", "pause", "resume"] },
+    "origin": { "enum": ["cli", "mcp", "desktop", "terminal"] },
+    "actor": { "type": "string", "pattern": "\\S" },
+    "target_revision": { "type": "string" },
+    "reason": { "type": "string" },
+    "created_at": { "type": "string", "format": "date-time" }
+  }
+}

@@ -1,0 +1,166 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "assistant-report.v1.schema.json",
+  "title": "ReportEnvelope v1",
+  "description": "Versioned report appended through the shared recorder (EVENT-900, DEC-017, DEC-018). Mirrors ReportEnvelope in crates/event-model/src/report.rs. Rust validation additionally checks: worker summary task_id/base_commit/branch equal task_cycle values, and each coverage capability appears at most once.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "report_id", "source", "mode", "owner", "run_id", "workflow_id", "workflow_revision", "produced_at", "body"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "report_id": { "type": "string", "pattern": "\\S", "maxLength": 200 },
+    "source": { "$ref": "#/definitions/source_tier" },
+    "mode": { "enum": ["real", "simulation"] },
+    "owner": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["harness", "session_id"],
+      "properties": {
+        "harness": { "enum": ["claude_code", "codex"] },
+        "harness_version": { "type": "string" },
+        "session_id": { "type": "string", "pattern": "\\S" },
+        "worker_session_id": { "type": "string" }
+      }
+    },
+    "run_id": { "type": "string", "format": "uuid" },
+    "workflow_id": { "type": "string", "format": "uuid" },
+    "workflow_revision": { "type": "integer", "minimum": 0 },
+    "task_cycle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cycle_id", "iteration", "task_id", "worktree"],
+      "properties": {
+        "cycle_id": { "type": "string", "format": "uuid" },
+        "iteration": { "type": "integer", "minimum": 1 },
+        "task_id": { "type": "string", "pattern": "\\S" },
+        "worktree": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["base_commit", "branch"],
+          "properties": {
+            "base_commit": { "type": "string", "pattern": "^[0-9a-f]{7,64}$" },
+            "branch": { "type": "string", "pattern": "\\S" },
+            "path": { "type": "string" }
+          }
+        }
+      }
+    },
+    "produced_at": { "type": "string", "format": "date-time" },
+    "causation_id": { "type": "string", "format": "uuid" },
+    "correlation_id": { "type": "string", "format": "uuid" },
+    "body": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "event_type", "payload"],
+          "properties": {
+            "kind": { "const": "activity" },
+            "event_type": { "type": "string", "pattern": "\\S" },
+            "node_id": { "type": "string", "format": "uuid" },
+            "payload": {}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "summary"],
+          "properties": {
+            "kind": { "const": "worker_summary" },
+            "summary": { "$ref": "worker-summary.v1.schema.json" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "request_id", "phase"],
+          "properties": {
+            "kind": { "const": "control" },
+            "request_id": { "type": "string", "format": "uuid" },
+            "phase": { "enum": ["delivered", "acknowledged", "declined", "outcome_observed"] },
+            "outcome": { "enum": ["applied", "not_applied", "unknown"] },
+            "detail": { "type": "string" }
+          },
+          "if": { "properties": { "phase": { "const": "outcome_observed" } }, "required": ["phase"] },
+          "then": { "required": ["outcome"] },
+          "else": { "not": { "required": ["outcome"] } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "last_contact_at"],
+          "properties": {
+            "kind": { "const": "contact_lost" },
+            "last_contact_at": { "type": "string", "format": "date-time" },
+            "detail": { "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": { "kind": { "const": "coverage" } }
+        }
+      ]
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "locator"],
+        "properties": {
+          "kind": { "enum": ["file", "diff", "check_output", "transcript_span", "hook_payload"] },
+          "locator": { "type": "string", "pattern": "\\S" },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        }
+      }
+    },
+    "redactions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["field_path", "reason"],
+        "properties": {
+          "field_path": { "type": "string", "pattern": "\\S" },
+          "reason": { "enum": ["secret_pattern", "user_pattern", "path_glob", "environment_value"] },
+          "rule_id": { "type": "string" },
+          "removed_bytes": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "coverage": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["capability", "status"],
+        "properties": {
+          "capability": { "enum": ["session_lifecycle", "tool_use", "subagent_lifecycle", "transcript", "file_changes", "command_output", "control_delivery"] },
+          "status": { "enum": ["captured", "partial", "missing", "unknown"] },
+          "reason": { "type": "string" }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "mode": { "const": "simulation" } }, "required": ["mode"] },
+      "then": {
+        "properties": { "source": { "const": "assistant_report" }, "evidence": { "type": "array", "maxItems": 0 } }
+      }
+    },
+    {
+      "if": { "properties": { "body": { "type": "object", "properties": { "kind": { "const": "worker_summary" } }, "required": ["kind"] } }, "required": ["body"] },
+      "then": { "required": ["task_cycle"], "properties": { "source": { "const": "assistant_report" } } }
+    },
+    {
+      "if": { "properties": { "body": { "type": "object", "properties": { "phase": { "const": "delivered" } }, "required": ["phase"] } }, "required": ["body"] },
+      "then": { "properties": { "source": { "const": "hook" } } }
+    }
+  ],
+  "definitions": {
+    "source_tier": { "enum": ["hook", "transcript", "artifact", "assistant_report"] }
+  }
+}

@@ -23,8 +23,10 @@ never imply actual file edits, verification, or human approval.
 DEC-017 adds requirements for that versioned contract: a source tier on every
 record (`hook`, `transcript`, `artifact`, `assistant_report`), typed redaction
 gaps, worktree base/branch references for task cycles, and a versioned JSON
-Schema for worker summaries. As above, these are not yet fields in today's
-payloads.
+Schema for worker summaries. EVENT-900 implements these as a **separate versioned
+report contract** (section 7, DEC-018) alongside the unchanged legacy envelope.
+Shared append/ingestion services and clients that produce reports are follow-up
+tasks (FOUND-900, FOUND-901, ADAPT-901); today nothing in the desktop writes them.
 
 Preserve legacy traces without backfilling invented ownership, complete coverage,
 or outcomes. See [INTEGRATION_CONTRACT.md](INTEGRATION_CONTRACT.md), DEC-014 and DEC-017.
@@ -634,3 +636,139 @@ The Replay View's `EventInspector` component renders typed panes for the followi
 | `command.*` | COMMAND | `command`, `shell`, `cwd`, `exit_code`, `duration_ms`, `stdout_bytes`, `stderr_bytes`, `timeout_ms` |
 
 All events additionally show the envelope fields and full JSON payload. New event families (agent, memory, review, guardrail) can be added by creating a new pane component in `EventInspector.tsx`.
+
+---
+
+## 7. Versioned assistant report contract (EVENT-900, DEC-018)
+
+Implemented types: `crates/event-model/src/report.rs` and
+`crates/event-model/src/worker_summary.rs`. Wire schemas (JSON Schema draft-07):
+`schemas/assistant-report.v1.schema.json`, `schemas/worker-summary.v1.schema.json`,
+`schemas/control-request.v1.schema.json`. Valid and invalid examples live in
+`schemas/examples/<schema>/`; Rust tests and `schemas/validate-examples.sh` both
+check that every `valid-*` file is accepted and every `invalid-*` file rejected.
+
+### 7.1 Report envelope
+
+```json
+{
+  "schema_version": 1,
+  "report_id": "codex:sess-22:hook:post_tool_use:0042",
+  "source": "hook",
+  "mode": "real",
+  "owner": { "harness": "codex", "session_id": "sess-22" },
+  "run_id": "6f1c2f0e-8a5b-4c1e-9d2a-0b3c4d5e6f70",
+  "workflow_id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+  "workflow_revision": 3,
+  "produced_at": "2026-12-04T21:05:12.345Z",
+  "body": { "kind": "activity", "event_type": "command.completed",
+            "payload": { "command": "cargo test", "exit_code": 0, "stdout": "[redacted]" } },
+  "evidence": [{ "kind": "hook_payload", "locator": "hook:post_tool_use:0042" }],
+  "redactions": [{ "field_path": "/body/payload/stdout", "reason": "secret_pattern",
+                   "rule_id": "builtin.github_token", "removed_bytes": 40 }],
+  "coverage": [{ "capability": "subagent_lifecycle", "status": "missing",
+                 "reason": "harness exposes no subagent hook" }]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `schema_version` | Envelope version; only `1` is accepted. Unknown versions are rejected, never guessed. |
+| `report_id` | Producer-assigned idempotency key (≤200 chars), unique per project database. |
+| `source` | Exactly one tier: `hook`, `transcript`, `artifact`, `assistant_report`. `assistant_report` is an assertion and is never presented as captured evidence (`SourceTier::is_captured_evidence`). |
+| `mode` | `real` or `simulation`. Replay is **not** a stored mode (see 7.4). |
+| `owner` | Owning assistant session: `harness` (`claude_code`/`codex`), `session_id`, optional `harness_version`, `worker_session_id`. |
+| `workflow_id`, `workflow_revision` | Pinned workflow definition revision. |
+| `task_cycle` | Optional ralphloop cycle: `cycle_id`, 1-based `iteration`, `task_id`, `worktree.{base_commit, branch, path?}`. Distinct from node retry attempts. |
+| `produced_at` | Producer clock, informational. Replay order is the recorder-assigned per-run `sequence`. |
+| `causation_id`, `correlation_id` | Optional, as in the legacy envelope. |
+| `body` | Tagged by `kind`: `activity` (existing event-type vocabulary + payload), `worker_summary`, `control`, `contact_lost`, `coverage`. |
+| `evidence` | References (`file`, `diff`, `check_output`, `transcript_span`, `hook_payload`) with `locator` and optional `sha256`. |
+| `redactions` | Typed gaps: JSON-pointer `field_path`, `reason` (`secret_pattern`, `user_pattern`, `path_glob`, `environment_value`), optional `rule_id`/`removed_bytes`. Never contains the removed text or pattern. |
+| `coverage` | Per-capability capture status (`captured`, `partial`, `missing`, `unknown`), separate from execution status. Each capability at most once. |
+
+Cross-field rules enforced by `ReportEnvelope::validate` (all but the last two are
+also expressed in the JSON Schema):
+
+- `mode: simulation` requires `source: assistant_report` and no `evidence`;
+  simulation never implies edits, checks or approvals.
+- `worker_summary` bodies require `source: assistant_report` and a `task_cycle`;
+  the summary's `task_id`, `base_commit` and `branch` must equal the cycle's.
+- `control` with phase `delivered` must come from a `hook`; `outcome` is required
+  for, and only allowed with, phase `outcome_observed`.
+- Rust only: summary/cycle equality and unique coverage capabilities.
+
+### 7.2 Identity, duplicates and ordering
+
+Report identity is `report_id`. `ReportEnvelope::classify_duplicate` compares an
+incoming report with the stored report of the same id by canonical JSON value:
+
+- no stored report → `New` (validate, then append with the next per-run sequence);
+- identical content → `Duplicate` (acknowledge the retry; append nothing);
+- different content → `Conflict` (reject; append nothing).
+
+Migration `002_assistant_reports.sql` adds the `reports` table (primary key
+`report_id`, `UNIQUE(run_id, sequence)`, CHECK constraints for tier, mode and
+simulation-only-assertions) and the `control_requests` table. The concurrent
+append transaction (WAL, busy timeout, sequence allocation) is FOUND-900.
+
+### 7.3 Control requests
+
+A `ControlRequest` (`schemas/control-request.v1.schema.json`) is created by a client
+(`origin`: `cli`, `mcp`, `desktop`, `terminal`) for an owner session with an
+`action` (`approve`, `reject`, `cancel`, `pause`, `resume`), `actor`, optional
+`target_revision` and `reason`. It is a request, not evidence, so it has an origin
+rather than a source tier. Its progress is reported through `control` bodies
+correlated by `request_id`:
+
+`requested` (the request row) → `delivered` (hook) → `acknowledged` | `declined`
+→ `outcome_observed` (`applied`, `not_applied`, `unknown`).
+
+Acknowledgment is not proof of effect; an unanswered request stays pending.
+
+### 7.4 Real, simulation and replay
+
+- `real`: activity of an assistant-owned run against a real workspace.
+- `simulation`: mock-driver output, stored as assertions only.
+- Replay is `ViewMode::Replay`, a read-only projection over stored records; it is
+  never written to a record. `ViewMode::Live` follows new appends.
+
+### 7.5 Lost contact
+
+`contact_lost` (`last_contact_at`, `detail`) records loss of contact with the
+owner. It is coverage information and never a run/node lifecycle transition;
+the last accepted lifecycle state stays as reported.
+
+### 7.6 Worker summary v1
+
+```json
+{
+  "schema_version": 1,
+  "task_id": "EVENT-900",
+  "status": "success",
+  "checks": [{ "command": "cargo test --workspace --exclude agent-arcade", "outcome": "passed" }],
+  "docs": { "status": "updated" },
+  "files_changed": ["crates/event-model/src/report.rs"],
+  "base_commit": "89d4799",
+  "branch": "ralph/cycle-3-event-900",
+  "head_commit": "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567"
+}
+```
+
+`task_id` is required but `null` when no task was startable. `status` is
+`success`, `failure` or `blocked`; check outcomes are `passed`, `failed`,
+`skipped`, `not_run`; docs status is `updated`, `not_applicable`, `missing`.
+`success` requires a task id, no failed check, docs not `missing` and no
+`failure_reason`; `failure`/`blocked` require a non-empty `failure_reason`.
+Commits are 7–64 lowercase hex characters. Unknown fields are rejected. Use the
+schema with `claude -p --json-schema` / `codex exec --output-schema`.
+
+### 7.7 Legacy compatibility and migration
+
+- The `events` table and `RunEvent` envelope are unchanged; migration 002 is additive.
+- Legacy rows get no source tier, owner, mode or coverage; projections label them
+  `Provenance::Legacy` (`{"provenance":"legacy"}`) instead of inventing provenance.
+- Existing databases upgrade in place (tested from a v1-only database).
+- A future envelope version adds a new schema file and `schema_version`; v1 records
+  remain readable and are never rewritten.
+

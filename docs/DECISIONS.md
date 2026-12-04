@@ -935,6 +935,63 @@ Apps views) are pinned in FOUND-902. Visual/asset tasks run after the core loop.
 Repo skill copies remain synced from the external skills source; their
 consolidation to `.agents/skills/` is handled there, not in this repository.
 
+## DEC-018 — Versioned assistant report contract (EVENT-900)
+
+**Date:** 2026-12-04
+
+**Status:** accepted; types, schemas, examples and migration implemented.
+Producers (append services, CLI/MCP, hook capture) remain pending.
+
+**Context:** DEC-014/DEC-017 require owner/source identity, source tiers,
+coverage, typed redaction gaps, task-cycle worktree references, explicit modes,
+correlated control requests and a worker-summary JSON Schema, without inventing
+provenance for legacy desktop traces. Several details were open: where the new
+fields live, how report identity and duplicates behave, where replay fits among
+modes, and what tier a viewer-created control request has.
+
+**Decision:**
+
+1. **Separate versioned envelope.** New records use `ReportEnvelope`
+   (`schema_version: 1`, `schemas/assistant-report.v1.schema.json`) stored in a new
+   `reports` table. The legacy `RunEvent` envelope and `events` table are not
+   altered; legacy rows are projected as `Provenance::Legacy` with no tier.
+2. **Identity and duplicates.** `report_id` is a producer-assigned idempotency key,
+   unique per project database. Identical content under an existing id is an
+   acknowledged duplicate (no append); different content is a rejected conflict.
+   Comparison uses canonical JSON values.
+3. **Modes.** Stored records are `real` or `simulation`. Replay is a view mode
+   only and never stored. Simulation records must use `assistant_report` and carry
+   no evidence.
+4. **Control requests have an origin, not a tier.** Source tiers classify how
+   execution activity was captured; a client request is not such evidence. A
+   `ControlRequest` carries `origin` (`cli`/`mcp`/`desktop`/`terminal`).
+   `delivered` must be reported by a `hook`; `acknowledged`/`declined` and
+   `outcome_observed` are separate reports correlated by `request_id`.
+5. **Lost contact is coverage.** `contact_lost` bodies never change run/node
+   lifecycle state.
+6. **Worker summary v1** (`schemas/worker-summary.v1.schema.json`) requires
+   `task_id` (nullable when no task was startable), `status`, `checks`, `docs`,
+   `files_changed`, `base_commit`, `branch`; success/failure consistency rules are
+   in both schema and Rust. A summary report must match its task cycle's task,
+   base commit and branch.
+
+**Alternatives considered:** adding nullable provenance columns to `events`
+(rejected: invites implied provenance on legacy rows and mixes two contracts);
+content hashes as identity (rejected: a retry with changed content would become a
+second record instead of a conflict); a fifth `client` tier for requests
+(rejected: DEC-017 tiers describe evidence capture); storing `replay` as a mode
+(rejected: replay is read-only).
+
+**Tradeoffs:** Two record stores until projections unify them (FOUND-900).
+Producers must generate stable report ids. Some cross-field rules (summary/cycle
+equality, unique coverage capability) live only in Rust validation.
+
+**Follow-up implications:** FOUND-900 implements the transactional append
+(sequence allocation, duplicate classification, WAL) and merged legacy/report
+projections. FOUND-903 emits `RedactionGap` records. ADAPT-901 maps hook and
+transcript capture to tiers and coverage. ADAPT-900 requests worker summaries with
+the v1 schema. Breaking changes require a new schema version file.
+
 ## Open implementation details
 
 The accepted product direction is settled. Exact wire names, versioned payloads,

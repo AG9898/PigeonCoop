@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "report_id": "codex:sess-22:hook:post_tool_use:0042",
+  "source": "hook",
+  "mode": "real",
+  "owner": { "harness": "codex", "session_id": "sess-22" },
+  "run_id": "6f1c2f0e-8a5b-4c1e-9d2a-0b3c4d5e6f70",
+  "workflow_id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+  "workflow_revision": 3,
+  "produced_at": "2026-12-04T21:05:12.345Z",
+  "body": {
+    "kind": "activity",
+    "event_type": "command.completed",
+    "payload": { "command": "cargo test", "exit_code": 0, "stdout": "[redacted]" }
+  },
+  "evidence": [{ "kind": "hook_payload", "locator": "hook:post_tool_use:0042", "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08" }],
+  "redactions": [{ "field_path": "/body/payload/stdout", "reason": "secret_pattern", "rule_id": "builtin.github_token", "removed_bytes": 40 }],
+  "coverage": [
+    { "capability": "tool_use", "status": "captured" },
+    { "capability": "subagent_lifecycle", "status": "missing", "reason": "harness exposes no subagent hook" }
+  ]
+}

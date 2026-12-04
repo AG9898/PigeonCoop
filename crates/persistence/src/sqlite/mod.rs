@@ -7,10 +7,10 @@ use thiserror::Error;
 /// Versioned, embedded migrations. Each tuple is (version, sql).
 /// Migrations run in version order and are idempotent — the `migrations` table
 /// tracks which versions have already been applied.
-static MIGRATIONS: &[(u32, &str)] = &[(
-    1,
-    include_str!("../../migrations/001_initial_schema.sql"),
-)];
+static MIGRATIONS: &[(u32, &str)] = &[
+    (1, include_str!("../../migrations/001_initial_schema.sql")),
+    (2, include_str!("../../migrations/002_assistant_reports.sql")),
+];
 
 #[derive(Debug, Error)]
 pub enum DbError {
@@ -107,8 +107,10 @@ mod tests {
         let t = tables(&db);
         for name in &[
             "artifacts",
+            "control_requests",
             "events",
             "migrations",
+            "reports",
             "runs",
             "settings",
             "workflow_versions",
@@ -141,5 +143,75 @@ mod tests {
         assert!(t.contains(&"workflows".to_string()));
         drop(db);
         let _ = std::fs::remove_file(&path);
+    }
+
+    /// A database created before migration 002 keeps its legacy events readable
+    /// and unchanged after upgrading; no provenance is backfilled.
+    #[test]
+    fn upgrade_from_v1_preserves_legacy_events() {
+        use crate::repositories::EventRepository;
+
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(MIGRATIONS[0].1).unwrap();
+        conn.execute(
+            "INSERT INTO migrations (version, applied_at) VALUES (1, '2026-03-07T00:00:00Z')",
+            [],
+        )
+        .unwrap();
+        conn.execute_batch(
+            "INSERT INTO workflows VALUES ('00000000-0000-4000-8000-000000000001', 'legacy', 't', 't');
+             INSERT INTO runs (run_id, workflow_id, workflow_version, status, workspace_root, created_at)
+               VALUES ('00000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000001', 1, 'succeeded', '/w', 't');
+             INSERT INTO events VALUES ('00000000-0000-4000-8000-000000000003',
+               '00000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000001',
+               NULL, 'run.created', '2026-03-07T00:00:00+00:00', '{}', NULL, NULL, 1);",
+        )
+        .unwrap();
+
+        let mut db = Db { conn };
+        db.run_migrations().expect("upgrade to latest");
+        assert!(tables(&db).contains(&"reports".to_string()));
+
+        let events = EventRepository::new(&db)
+            .list_events_for_run("00000000-0000-4000-8000-000000000002".parse().unwrap(), 0, u32::MAX)
+            .unwrap();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].event_type, "run.created");
+
+        let cols: Vec<String> = db
+            .conn()
+            .prepare("SELECT name FROM pragma_table_info('events')")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect();
+        assert!(!cols.contains(&"source_tier".to_string()), "legacy events gain no tier");
+    }
+
+    fn insert_report(db: &Db, id: &str, seq: i64, tier: &str, mode: &str) -> rusqlite::Result<usize> {
+        db.conn().execute(
+            "INSERT INTO reports (report_id, run_id, sequence, schema_version, source_tier, mode, \
+             body_kind, owner_session_id, envelope_json, received_at) \
+             VALUES (?1, 'run-1', ?2, 1, ?3, ?4, 'activity', 'sess', '{}', 't')",
+            rusqlite::params![id, seq, tier, mode],
+        )
+    }
+
+    #[test]
+    fn reports_table_enforces_identity_tier_and_order() {
+        let db = Db::open_in_memory().unwrap();
+        insert_report(&db, "r1", 1, "hook", "real").unwrap();
+        // Same report identity cannot be appended twice.
+        assert!(insert_report(&db, "r1", 2, "hook", "real").is_err());
+        // Per-run sequence is unique.
+        assert!(insert_report(&db, "r2", 1, "hook", "real").is_err());
+        // Exactly one known tier.
+        assert!(insert_report(&db, "r3", 3, "guess", "real").is_err());
+        // Replay is a view, never a stored mode.
+        assert!(insert_report(&db, "r4", 4, "hook", "replay").is_err());
+        // Simulation records are assertions only.
+        assert!(insert_report(&db, "r5", 5, "artifact", "simulation").is_err());
+        insert_report(&db, "r6", 6, "assistant_report", "simulation").unwrap();
     }
 }

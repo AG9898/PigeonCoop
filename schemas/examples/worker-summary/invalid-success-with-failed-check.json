@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "task_id": "EVENT-900",
+  "status": "success",
+  "checks": [{ "command": "cargo test", "outcome": "failed" }],
+  "docs": { "status": "updated" },
+  "files_changed": [],
+  "base_commit": "89d4799",
+  "branch": "ralph/cycle-3"
+}

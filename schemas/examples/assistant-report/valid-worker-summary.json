@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "report_id": "claude:sess-7f3a:cycle-3:summary",
+  "source": "assistant_report",
+  "mode": "real",
+  "owner": { "harness": "claude_code", "harness_version": "2.1.0", "session_id": "sess-7f3a", "worker_session_id": "sess-worker-91" },
+  "run_id": "6f1c2f0e-8a5b-4c1e-9d2a-0b3c4d5e6f70",
+  "workflow_id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+  "workflow_revision": 3,
+  "task_cycle": {
+    "cycle_id": "c0ffee00-1234-4abc-8def-0123456789ab",
+    "iteration": 3,
+    "task_id": "EVENT-900",
+    "worktree": { "base_commit": "89d4799", "branch": "ralph/cycle-3-event-900", "path": ".worktrees/cycle-3" }
+  },
+  "produced_at": "2026-12-04T21:10:00Z",
+  "body": {
+    "kind": "worker_summary",
+    "summary": {
+      "schema_version": 1,
+      "task_id": "EVENT-900",
+      "status": "success",
+      "checks": [{ "command": "cargo test --workspace --exclude agent-arcade", "outcome": "passed" }],
+      "docs": { "status": "updated" },
+      "files_changed": ["crates/event-model/src/report.rs"],
+      "base_commit": "89d4799",
+      "branch": "ralph/cycle-3-event-900"
+    }
+  },
+  "evidence": [{ "kind": "diff", "locator": "git:89d4799..ralph/cycle-3-event-900" }]
+}

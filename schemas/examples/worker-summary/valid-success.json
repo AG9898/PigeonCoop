@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "task_id": "EVENT-900",
+  "task_title": "Define versioned assistant report and evidence contracts",
+  "status": "success",
+  "checks": [
+    { "command": "cargo test --workspace --exclude agent-arcade", "outcome": "passed" },
+    { "command": "npm test -- --run", "outcome": "skipped", "detail": "frontend untouched" }
+  ],
+  "docs": { "status": "updated", "detail": "EVENT_SCHEMA.md §7" },
+  "files_changed": ["crates/event-model/src/report.rs", "docs/EVENT_SCHEMA.md"],
+  "base_commit": "89d4799",
+  "branch": "ralph/cycle-3-event-900",
+  "head_commit": "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567",
+  "commit_message": "Define versioned assistant report contracts"
+}

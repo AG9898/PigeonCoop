@@ -142,7 +142,7 @@ cargo test -p runtime-adapters --test live_agent_claude -- --ignored --nocapture
 The `persistence` crate has tests at two levels:
 
 **Inline tests** (in each module):
-- `sqlite/mod.rs` — `Db::open_in_memory`, migration idempotency, all expected tables created, file-based DB
+- `sqlite/mod.rs` — `Db::open_in_memory`, migration idempotency, all expected tables created, file-based DB, upgrade from a v1-only database keeps legacy events readable without tiers, `reports` table rejects duplicate `report_id`/sequence, unknown tiers, `replay` mode and non-assertion simulation rows (EVENT-900)
 - `repositories/workflows.rs` — save/get, missing returns None, list all, versioning, specific version, delete
 - `repositories/runs.rs` — create/get, missing returns None, update status, list for workflow, empty list, get_active_runs
 - `repositories/events.rs` — append/get, duplicate event_id rejected, list in sequence order, pagination, get_event_by_id missing, list_for_node filters, demo workflow replay, sequence numbers per run
@@ -161,6 +161,22 @@ cargo test -p persistence tests::runs        # run CRUD + status
 cargo test -p persistence tests::events      # event log append/query
 cargo test -p persistence tests::settings    # key-value settings
 ```
+
+### Versioned report contract (EVENT-900)
+
+`crates/event-model/src/tests/report.rs` loads every example in `schemas/examples/`
+and requires Rust to accept `valid-*` and reject `invalid-*` files, plus tests for
+duplicate/conflict classification, source-tier evidence rules, simulation and
+control-phase rules, worker-summary/cycle agreement and legacy provenance. The
+same examples are checked against the JSON Schemas with ajv:
+
+```bash
+cargo test -p event-model tests::report
+schemas/validate-examples.sh   # needs npx; uses ajv-cli@5 + ajv-formats@2
+```
+
+Add a `valid-*`/`invalid-*` pair for every new schema rule, and list new files in
+the Rust test arrays.
 
 ### core-engine test suite (ENGINE-008)
 

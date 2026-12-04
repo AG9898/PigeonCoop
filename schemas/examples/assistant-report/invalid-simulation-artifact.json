@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "report_id": "sim:run-1:step-2",
+  "source": "artifact",
+  "mode": "simulation",
+  "owner": { "harness": "claude_code", "session_id": "sess-sim" },
+  "run_id": "6f1c2f0e-8a5b-4c1e-9d2a-0b3c4d5e6f70",
+  "workflow_id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+  "workflow_revision": 1,
+  "produced_at": "2026-12-04T21:00:00Z",
+  "body": { "kind": "activity", "event_type": "command.completed", "payload": { "exit_code": 0 } },
+  "evidence": [{ "kind": "check_output", "locator": "mock://output" }]
+}

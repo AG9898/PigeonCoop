@@ -60,12 +60,13 @@ task/cycle/step attempt. Every record carries one source tier (DEC-017):
 | `assistant_report` | Skill/CLI/MCP report submitted by the assistant | An assertion; never shown as independently verified |
 
 Hooks and transcripts are the primary capture path; assistant reports fill in
-intent and summaries. A capability a harness lacks is recorded as missing
+intent and summaries. Control requests created by clients are not evidence and
+carry an origin (`cli`, `mcp`, `desktop`, `terminal`) instead of a tier (DEC-018). A capability a harness lacks is recorded as missing
 coverage. OpenTelemetry ingestion is a possible later source, not a v1 dependency.
 
 The shared Rust layer validates identities, report shapes, and lifecycle
 transitions before append. Retried delivery must be idempotent; conflicting
-content under the same report identity is rejected. Acknowledgment means durable
+content under the same report identity (`report_id`) is rejected (DEC-018). Acknowledgment means durable
 acceptance. Rejected reports do not partly change projections.
 
 Persist a stable per-run replay order independent of producer timestamps.
@@ -190,11 +191,13 @@ All data stays on the local machine.
 
 ## 11. Compatibility and open implementation details
 
-This documentation change does not add event types, wire fields, lifecycle
-variants, SQL columns, or commands. The existing models/schemas stay unchanged.
-Before recording new owner, source, cycle, mode, coverage, and control metadata,
-specify their versioning, payload examples, validation, and migrations in the
-schema/API docs and matching code change.
+EVENT-900 (DEC-018) defines the versioned wire contract for owner, source tier,
+mode, coverage, redaction gaps, evidence references, task cycles, worker
+summaries and control requests: Rust types in `crates/event-model/src/report.rs`
+and `worker_summary.rs`, JSON Schemas in `schemas/*.v1.schema.json` with examples,
+and the additive SQLite migration `002_assistant_reports.sql`. See
+[EVENT_SCHEMA.md](EVENT_SCHEMA.md) §7. Shared append services, CLI/MCP commands
+and hook capture that produce these records remain pending (FOUND-900+).
 
 Retain legacy desktop workflows and traces, mark their provenance/capture
 coverage as legacy/unspecified, and do not invent source evidence. Keep current

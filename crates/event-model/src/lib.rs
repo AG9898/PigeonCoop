@@ -10,6 +10,8 @@ pub mod human_review_events;
 pub mod guardrail_events;
 pub mod memory_events;
 pub mod agent_events;
+pub mod report;
+pub mod worker_summary;
 
 #[cfg(test)]
 mod tests;

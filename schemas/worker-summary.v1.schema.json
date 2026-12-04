@@ -1,0 +1,60 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "worker-summary.v1.schema.json",
+  "title": "WorkerSummary v1",
+  "description": "Structured summary returned by one ralphloop worker cycle (DEC-017). Mirrors crates/event-model/src/worker_summary.rs. The summary is the worker's claim (assistant_report tier), not captured evidence.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "task_id", "status", "checks", "docs", "files_changed", "base_commit", "branch"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "task_id": { "type": ["string", "null"], "pattern": "\\S" },
+    "task_title": { "type": "string" },
+    "status": { "enum": ["success", "failure", "blocked"] },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["command", "outcome"],
+        "properties": {
+          "command": { "type": "string", "pattern": "\\S" },
+          "outcome": { "enum": ["passed", "failed", "skipped", "not_run"] },
+          "detail": { "type": "string" }
+        }
+      }
+    },
+    "docs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status"],
+      "properties": {
+        "status": { "enum": ["updated", "not_applicable", "missing"] },
+        "detail": { "type": "string" }
+      }
+    },
+    "files_changed": { "type": "array", "items": { "type": "string", "pattern": "\\S" } },
+    "base_commit": { "type": "string", "pattern": "^[0-9a-f]{7,64}$" },
+    "branch": { "type": "string", "pattern": "\\S" },
+    "head_commit": { "type": "string", "pattern": "^[0-9a-f]{7,64}$" },
+    "commit_message": { "type": "string" },
+    "failure_reason": { "type": "string" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "const": "success" } }, "required": ["status"] },
+      "then": {
+        "properties": {
+          "task_id": { "type": "string" },
+          "docs": { "type": "object", "properties": { "status": { "not": { "const": "missing" } } } },
+          "checks": { "type": "array", "items": { "type": "object", "properties": { "outcome": { "not": { "const": "failed" } } } } }
+        },
+        "not": { "required": ["failure_reason"] }
+      },
+      "else": {
+        "required": ["failure_reason"],
+        "properties": { "failure_reason": { "type": "string", "pattern": "\\S" } }
+      }
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "report_id": "claude:sess-7f3a:control:5b0e:delivered",
+  "source": "assistant_report",
+  "mode": "real",
+  "owner": { "harness": "claude_code", "session_id": "sess-7f3a" },
+  "run_id": "6f1c2f0e-8a5b-4c1e-9d2a-0b3c4d5e6f70",
+  "workflow_id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+  "workflow_revision": 3,
+  "produced_at": "2026-12-04T21:06:00Z",
+  "body": { "kind": "control", "request_id": "5b0e7a6c-3d2f-4e1a-9b8c-7d6e5f4a3b2c", "phase": "delivered" }
+}
