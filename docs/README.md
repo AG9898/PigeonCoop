@@ -42,13 +42,15 @@ assets are retired design inputs; the replacement UI will use new art and layout
 - [REPO_STRUCTURE.md](REPO_STRUCTURE.md) — actual layout and planned boundaries
 - [TESTING.md](TESTING.md) — current commands and target verification matrix
 - [DECISIONS.md](DECISIONS.md) — accepted decisions and supersession
-- [implementation-tasks.draft.json](implementation-tasks.draft.json) — proposed implementation records, outside the active queue
+- [implementation-tasks.draft.json](implementation-tasks.draft.json) — historical pre-DEC-017 draft; the active tasks are on the workboard
 - [workboard.md](workboard.md) — canonical queue rules
 - [workboard.schema.json](workboard.schema.json) — current queue schema
 
-The active board has not been replanned for DEC-014. Check legacy task intent
-against the accepted direction before execution; docs changes do not modify task
-statuses or create queue entries.
+DEC-017 (2026-12-04) settles v1 harness scope (Claude Code and Codex), hook-first
+capture, direct SQLite writes, worktree-per-cycle workers with JSON summaries,
+redaction/retention, skill evals, separate-machine Windows verification and the
+`pigeoncoop` rename at packaging. The resulting tasks are on the workboard,
+starting with EVENT-900.
 
 ## Current development commands
 

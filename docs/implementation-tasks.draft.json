@@ -1,5 +1,5 @@
 {
-  "notice": "Planning artifact only; not docs/workboard.json. IDs are provisional and unreserved. Use edit-workboard to reconcile collisions, overlap and dependencies before insertion. No active queue/status changes are authorized by this file.",
+  "notice": "Historical pre-DEC-017 draft. On 2026-12-04 these records were revised for DEC-017 and inserted into docs/workboard.json, which is now authoritative. Do not edit or execute from this file.",
   "basis": "DEC-014 and DEC-015, accepted 2026-10-27",
   "tasks": [
     {

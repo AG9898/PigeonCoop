@@ -842,9 +842,104 @@ packaging/input/graphics separately. Native Windows helpers still return OS
 error 5 on this machine. No security controls were changed. Existing production
 identifiers, workflow/event schemas and the canonical board are unchanged.
 
+## DEC-017 — Harness scope, hook-first capture and execution-loop details
+
+**Date:** 2026-12-04
+
+**Status:** accepted; implementation pending. Refines DEC-014 without changing its
+ownership model.
+
+**Context:** DEC-014 left harness scope, capture mechanism, write coordination,
+control delivery, privacy and naming as implementation details. A review against
+current agentic tooling found they shape every draft task. Claude Code and Codex
+both expose lifecycle hooks, on-disk session transcripts and schema-constrained
+headless output (`claude -p --json-schema`, `codex exec --output-schema`). Skills
+follow the open Agent Skills (SKILL.md) format; AGENTS.md is the shared
+instruction file. Worktree-per-task is now common practice for agent workers.
+Native Rust helpers built on the primary Windows machine fail with OS error 5.
+
+**Decision:**
+
+1. **Harnesses.** v1 supports Claude Code and Codex. Adapters target the shared
+   conventions (Agent Skills SKILL.md, AGENTS.md, hook-style lifecycle events) so
+   other harnesses can be added later as capture profiles; no other harness is a
+   v1 requirement.
+2. **Storage and write coordination.** Each CLI/MCP/viewer process opens the
+   project's SQLite database directly. Coordination uses SQLite transactions
+   (WAL mode, busy timeout, unique report identities and per-run sequence numbers
+   allocated inside the append transaction). No recorder daemon is required in
+   v1; one may be added later without gaining dispatch authority.
+3. **Hook-first capture.** Harness hooks and session transcripts are the primary
+   evidence sources; assistant-submitted reports are a secondary, labelled
+   assertion source. Each record carries its source tier: `hook`, `transcript`,
+   `artifact` (file/diff/check output) or `assistant_report`. Capabilities a
+   harness lacks are recorded as missing coverage. OpenTelemetry export may be
+   ingested later; it is not a v1 dependency.
+4. **Control delivery through hooks.** Viewer/CLI/MCP control requests are stored
+   as pending records. Harness hooks (pre-tool and stop events) read pending
+   requests for their session and block, halt or surface them to the owner; the
+   owner's acknowledgment and observed outcome are recorded separately. No push
+   channel into a running session is assumed.
+5. **Structured worker summaries.** Each ralphloop worker returns a versioned
+   JSON summary validated against a published JSON Schema, using the harness's
+   schema-constrained output where available. The `RALPH-SUMMARY` text trailer is
+   a legacy fallback only; malformed or missing JSON halts the loop.
+6. **Worktree per task cycle.** Each worker cycle runs in its own git worktree and
+   branch created from a recorded base commit. File-change evidence is that
+   branch's diff against the base. Merging back follows the existing publish
+   policy and needs explicit user authorization. Cycles stay sequential in v1.
+7. **Redaction and retention.** Captured content is redacted before it is
+   persisted: built-in secret/token patterns plus user-configured patterns and
+   path globs, with environment variable values never stored. Redactions are
+   recorded as typed gaps so replay never presents redacted content as complete.
+   Retention is configurable (default keep, with a prune command); full
+   transcript capture is opt-in per project; exports apply the same redaction.
+   All data stays local.
+8. **Skill evaluation.** The packaged skill gets a scripted eval suite with
+   stubbed workers that checks loop behavior: bound checked before dispatch,
+   halts on failure/blocked/malformed summary/no progress, one task per cycle.
+9. **Native Windows verification** runs on a separate Windows machine where Rust
+   build outputs can execute. CI Windows runners are optional extra coverage.
+   The primary machine's OS error 5 is not investigated by changing security
+   controls; WSL/Linux results never stand in for native Windows.
+10. **Naming.** The product, binaries, packages, app identifier and data paths
+    become `pigeoncoop`. The rename happens in the final packaging task, with a
+    one-time migration of existing local data; `agent-arcade` remains until then.
+
+**Alternatives considered:**
+
+- Assistant self-reporting as the primary source: rejected; it depends on the
+  model remembering to call tools and cannot distinguish claims from captures.
+- A recorder daemon owning all writes: deferred; SQLite transactions meet the
+  idempotency/ordering needs with fewer moving parts.
+- Parsing the free-text summary trailer: replaced by schema-validated JSON.
+- Shared-checkout workers with dirty-baseline attribution: replaced by worktrees;
+  dirty-baseline rules remain only for captures outside a worker worktree.
+- Supporting every assistant in v1: rejected as scope.
+- Renaming early: deferred to packaging at the user's choice.
+
+**Tradeoffs:** Hook formats differ between Claude Code and Codex and change
+quickly, so capture profiles need versioning and fixtures per harness version.
+Direct SQLite access from several processes requires careful transaction design
+and tests under contention. Worktrees cost disk space and require cleanup and a
+merge step. Redaction can hide useful content and can miss unknown secret shapes.
+Native Windows verification depends on access to a second machine.
+
+**Follow-up implications:** EVENT-900 adds source tiers, redaction gaps and the
+worker summary schema. FOUND-900 specifies the SQLite concurrency model. New
+tasks cover hook capture (ADAPT-901), hook-delivered control requests (ADAPT-902),
+redaction/retention (FOUND-903) and skill evals (TEST-901). ADAPT-900 adopts
+worktree-per-cycle; TEST-900 owns the rename and the separate-machine Windows
+pass. Target MCP protocol version and optional MCP extensions (for example MCP
+Apps views) are pinned in FOUND-902. Visual/asset tasks run after the core loop.
+Repo skill copies remain synced from the external skills source; their
+consolidation to `.agents/skills/` is handled there, not in this repository.
+
 ## Open implementation details
 
 The accepted product direction is settled. Exact wire names, versioned payloads,
-local IPC/write coordination, terminal toolkit, packaging layout, and initial
-assistant capture capabilities remain implementation details to specify in their
-respective tasks. They must not be silently presented as already implemented.
+terminal toolkit, packaging layout and per-harness hook mappings remain
+implementation details to specify in their respective tasks (DEC-017 settles
+harness scope, write coordination, capture sources, control delivery, worker
+summaries, worktrees, redaction and naming). They must not be silently presented
+as already implemented.

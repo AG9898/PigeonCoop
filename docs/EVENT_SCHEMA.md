@@ -20,8 +20,14 @@ invented lifecycle transition. A reported verification pass differs from capture
 command evidence. Task cycles differ from node retries. Simulation records must
 never imply actual file edits, verification, or human approval.
 
+DEC-017 adds requirements for that versioned contract: a source tier on every
+record (`hook`, `transcript`, `artifact`, `assistant_report`), typed redaction
+gaps, worktree base/branch references for task cycles, and a versioned JSON
+Schema for worker summaries. As above, these are not yet fields in today's
+payloads.
+
 Preserve legacy traces without backfilling invented ownership, complete coverage,
-or outcomes. See [INTEGRATION_CONTRACT.md](INTEGRATION_CONTRACT.md) and DEC-014.
+or outcomes. See [INTEGRATION_CONTRACT.md](INTEGRATION_CONTRACT.md), DEC-014 and DEC-017.
 
 ## 1. Purpose
 

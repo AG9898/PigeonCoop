@@ -4,7 +4,7 @@
 
 PigeonCoop packages assistant-owned project workflows as a skill with CLI and MCP interfaces, backed by Rust recording, validation, replay, and mock simulation. Desktop (Tauri + React/TypeScript) and terminal workspaces are optional clients. Native Windows and Linux are both v1 execution targets.
 
-This is the accepted target direction (DEC-014), not a claim that the transition is implemented. Existing crates, binary names (`agent-arcade`), schemas, and desktop execution paths remain until migrated explicitly. Read `docs/INTEGRATION_CONTRACT.md` for the target ownership and interface boundaries.
+This is the accepted target direction (DEC-014, refined by DEC-017), not a claim that the transition is implemented. v1 supports Claude Code and Codex with hook-first capture, direct per-process SQLite writes, worktree-per-cycle workers with JSON summaries, and redaction before persistence. The product is renamed to `pigeoncoop` in the final packaging task. Existing crates, binary names (`agent-arcade`), schemas, and desktop execution paths remain until migrated explicitly. Read `docs/INTEGRATION_CONTRACT.md` for the target ownership and interface boundaries.
 
 This is the working contract for implementation agents. Keep it current, concise, and aligned with the docs in `docs/`.
 
@@ -101,10 +101,10 @@ Out of scope:
 - cloud multi-tenant deployment
 - collaborative editing
 - distributed workers
-- plugin marketplace
+- a PigeonCoop-hosted plugin marketplace (shipping through the harnesses' own plugin/skill distribution is allowed)
 - dynamic runtime graph mutation
 - open-ended orchestrator agents
-- broad compatibility with every agent ecosystem
+- broad compatibility with every agent ecosystem (v1: Claude Code and Codex)
 - codebase knowledge-graph extraction as a v1 requirement
 - predictions of real agent edits, cost, or success from mock simulation
 - 3D-first game engine work
@@ -382,3 +382,6 @@ PixiJS 8.22 ships CanvasRenderer and auto-detection support even though its gene
 
 ### 2026-10-27 — WSL renderer checkpoint accepted (DEC-016)
 The user accepted pinned PixiJS 8.22 with Canvas selected explicitly, HTML/React inspection and shared Rust native/WASM sampling for WSL prototype iteration. Resume from `experiments/renderer-lab/HANDOFF.md`; the experiment and saved evidence are retained together. This does not migrate production UI or qualify native Windows/physical Linux hardware. Earlier recommendation-only entries are historical; DEC-016 defines the accepted scope.
+
+### 2026-12-04 — Stray Windows-invalid filename removed; native Windows checks move to a second machine
+The tracked root file `, t.status, ` (trailing space) blocked every Windows checkout and pull; it was empty and was removed in `53fe3ea`, so Windows clones no longer need a sparse-checkout workaround. Rust build outputs still fail with OS error 5 on the primary Windows machine, so DEC-017 moves native Windows verification to a separate Windows machine; do not change security controls to work around it. Rust implementation work for the new queue runs in WSL/Linux.

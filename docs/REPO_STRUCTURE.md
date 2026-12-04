@@ -37,8 +37,8 @@ remove deployed art/imports during replacement rather than repurpose them as
 new-UI fallbacks. New asset locations are established by the design task.
 
 New planning docs: INTEGRATION_CONTRACT.md defines the target responsibilities;
-implementation-tasks.draft.json holds proposed task records outside the active
-workboard. The draft IDs need collision reconciliation before board insertion.
+implementation-tasks.draft.json is the historical pre-DEC-017 draft; its revised
+tasks now live in the active workboard.
 
 VISUAL_PROTOTYPE_PLAN.md proposes the V2 asset pipeline and first scene test;
 assets/concepts/ retains the preferred imagegen draft and prompts as design
@@ -63,7 +63,7 @@ docs/
   DESIGN_SPEC.md
   EVENT_SCHEMA.md
   INTEGRATION_CONTRACT.md
-  implementation-tasks.draft.json # Proposed tasks only; not the active queue
+  implementation-tasks.draft.json # Historical draft; tasks now on the workboard
   PRD.md
   README.md
   REPO_STRUCTURE.md

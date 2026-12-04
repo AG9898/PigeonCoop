@@ -49,8 +49,15 @@ Extract domain services from Tauri command handlers and TauriEventLog rather tha
 copying them into independent CLI/MCP runtimes. Acknowledged reports are durable,
 delivery retries are idempotent, and stable per-run append order drives replay.
 Reconnect backfills then follows from a durable position. Multi-process clients
-must share write coordination; local recorder/IPC details are an implementation
-choice, not an implicit autonomous orchestration service.
+coordinate through SQLite itself (DEC-017): each process opens the project
+database in WAL mode with a busy timeout, and report-identity uniqueness plus
+per-run sequence allocation happen inside the append transaction. No recorder
+daemon is required in v1, and none would gain orchestration authority.
+
+Capture is hook-first: Claude Code and Codex hooks and session transcripts feed
+the recorder, with assistant reports stored as a separate assertion tier. Pending
+control requests reach the owner through the same hooks. Content is redacted
+before persistence and each redaction is recorded as a gap.
 
 Keep provenance and recording coverage distinct from RunStatus/NodeStatus.
 Lost contact cannot fabricate a terminal status. Legacy traces retain their
@@ -66,7 +73,9 @@ assistant-owned run. Keep the legacy execution path isolated during migration.
 The first built-in template is project-plan -> edit-workboard ->
 ralphloop(start-task, explicit tasks/iterations bound). One fresh worker handles
 at most one dependency-ready task per cycle. The assistant halts on the bound,
-failure, blocking, invalid/missing summaries, or no task progress. Cycle/task
+failure, blocking, invalid/missing JSON summaries, or no task progress. Each
+cycle runs in its own git worktree/branch from a recorded base commit, and its
+branch diff is the cycle's file-change evidence (DEC-017). Cycle/task
 identity is distinct from node retry attempts. These outer task cycles do not
 require graph back-edges; the existing individual graph remains a DAG (DEC-002).
 
@@ -110,9 +119,11 @@ The headless skill/CLI/MCP path cannot depend on Tauri, WebKit, or a display.
 Verify native Windows and Linux shell selection/quoting, argv, filesystem paths,
 PTY support, process trees/cancellation, and evidence capture. Current sh -c
 adapters are migration work, not portable execution support. Windows-to-WSL
-execution is deferred; macOS support is not a v1 release gate.
+execution is deferred; macOS support is not a v1 release gate. Native Windows
+verification runs on a separate Windows machine (DEC-017).
 
-Existing crates and binary names remain. Target delivery starts with recording
+Existing crates and binary names remain until the packaging step renames them
+to `pigeoncoop` (DEC-017). Target delivery starts with recording
 contracts and schema migration, shared domain services, then CLI/skill and MCP
 integration, native OS verification, mock simulation and optional viewers. Reuse
 the current core; do not rewrite the renderer in Rust as part of this shift.

@@ -5,17 +5,14 @@ The machine-readable schema lives in [`docs/workboard.schema.json`](workboard.sc
 
 Agents and automation that read or write workboard tasks must follow this contract.
 
-## DEC-014 transition status
+## DEC-014 / DEC-017 transition status
 
-The current queue has not been replanned for the 2026-10-27 assistant-owned
-product direction. Preserve task history/statuses; do not assume an old desktop
-or visual-polish task still matches current product priorities. Reconcile scope
-explicitly before selecting or inserting implementation work.
-
-Proposed implementation records live in implementation-tasks.draft.json, outside
-the canonical queue. Their IDs/dependencies are provisional until checked against
-the live board using the workboard skills. They are not automatically startable.
-This documentation pass does not mutate the board, its metadata, groups, or schema.
+All legacy desktop tasks (95) are `done` and remain as history. On 2026-12-04 the
+DEC-014 draft records were revised for DEC-017 and inserted as the active queue:
+EVENT-900, FOUND-900..903, ADAPT-900..902, ENGINE-900, UX-900, UI-RUN-900..902 and
+TEST-900..901. UX-900 is `blocked` until image-generation capacity is available
+and the core loop has landed, which also holds the dependent visual tasks.
+implementation-tasks.draft.json is kept only as the historical pre-DEC-017 draft.
 
 The future built-in template reads this repository-specific board contract; it
 must not hardcode this shape for every user's repository. Skills/workers remain

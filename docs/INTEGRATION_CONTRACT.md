@@ -1,6 +1,11 @@
 # Assistant Integration Contract
 
-**Accepted target requirements, 2026-10-27 (DEC-014). Not an implemented API.**
+**Accepted target requirements, 2026-10-27 (DEC-014), refined 2026-12-04
+(DEC-017). Not an implemented API.**
+
+v1 supports Claude Code and Codex. Integration follows shared conventions (Agent
+Skills SKILL.md, AGENTS.md, hook-style lifecycle events) so further harnesses can
+be added as capture profiles later.
 
 This document defines responsibilities shared by the skill, CLI, MCP server,
 Rust recorder, and optional viewers. Concrete command/tool names, wire fields,
@@ -45,9 +50,18 @@ query operations must work in CI/redirected terminals without a TTY or display.
 ## 3. Reporting and durable state
 
 Reports must identify their owner, source, run, workflow revision, and applicable
-task/cycle/step attempt. Distinguish an assistant assertion, an adapter/hook
-capture, and an artifact-backed result. Never label all three independently
-verified. Adapters collect only what the selected integration supports.
+task/cycle/step attempt. Every record carries one source tier (DEC-017):
+
+| Tier | Produced by | Meaning |
+|---|---|---|
+| `hook` | Harness lifecycle hook (tool use, stop, subagent stop, session start) | Captured by the harness, independent of the model's own claims |
+| `transcript` | Harness session transcript file | Captured record of the session; may be partial or rotated |
+| `artifact` | Files, diffs, check output collected by the adapter | Evidence that exists on disk at capture time |
+| `assistant_report` | Skill/CLI/MCP report submitted by the assistant | An assertion; never shown as independently verified |
+
+Hooks and transcripts are the primary capture path; assistant reports fill in
+intent and summaries. A capability a harness lacks is recorded as missing
+coverage. OpenTelemetry ingestion is a possible later source, not a v1 dependency.
 
 The shared Rust layer validates identities, report shapes, and lifecycle
 transitions before append. Retried delivery must be idempotent; conflicting
@@ -57,9 +71,13 @@ acceptance. Rejected reports do not partly change projections.
 Persist a stable per-run replay order independent of producer timestamps.
 Concurrent CLI/MCP/viewer processes must not create separate run owners,
 duplicate accepted reports, or reorder persisted history on reconnect. Backfill
-then follow using a cursor/deduplication contract. The choice of an in-process
-library, local recorder companion, and local IPC is an implementation decision;
-none grants the recorder real-work orchestration authority.
+then follow using a cursor/deduplication contract.
+
+Write coordination (DEC-017): every CLI, MCP, hook and viewer process opens the
+project SQLite database directly in WAL mode with a busy timeout. Report identity
+uniqueness and per-run sequence allocation happen inside the append transaction.
+No recorder daemon is required in v1; adding one later grants no authority to
+dispatch real work.
 
 ## 4. Partial coverage and interrupted owners
 
@@ -76,6 +94,13 @@ live child-process recovery for arbitrary assistant harnesses.
 ## 5. Review and control requests
 
 Distinguish request creation, delivery, owner acknowledgment, and observed result.
+
+Delivery (DEC-017): requests are stored as pending records for a session. The
+harness hooks for that session (pre-tool and stop events) read pending requests
+and block the next action, halt the loop or surface the request to the owner, then
+record delivery. Acknowledgment and the observed outcome are separate reports. No
+push channel into a running assistant session is assumed; a session whose hooks
+never run leaves the request undelivered.
 A cancellation click is pending until acknowledged and execution stopping is
 reported; loss of contact leaves that request unresolved. An acknowledged
 cancellation request is not proof that all child processes have exited.
@@ -97,7 +122,14 @@ fields from this repository.
 
 The owner checks an explicit iteration or completed-task bound before dispatch,
 launches one fresh worker per cycle, validates its summary, and halts on failure,
-blocking, malformed/missing summary, no progress, or the bound. Record each
+blocking, malformed/missing summary, no progress, or the bound.
+
+Worker summaries (DEC-017) are versioned JSON validated against a published JSON
+Schema, requested through schema-constrained headless output where the harness
+supports it (`claude -p --json-schema`, `codex exec --output-schema`). The old
+`RALPH-SUMMARY` text trailer is a legacy fallback. Each cycle runs in its own git
+worktree and branch from a recorded base commit; cycles stay sequential in v1 and
+merging back requires the publish authorization above. Record each
 cycle and its task/run references separately from a node retry attempt.
 
 The board remains a planning/execution artifact maintained by the skill/worker.
@@ -110,9 +142,10 @@ Link plan/document revisions, task snapshots/dependencies, runs/cycles, outputs,
 artifacts, changed files/diffs, and verification commands/results. Preserve
 source references and distinguish missing, skipped, failed, and passed checks.
 
-A dirty worktree before a task is not evidence that the task changed every dirty
-file. Capture a baseline when available and mark attribution limits when it is
-not. Missing check output cannot be displayed as a pass. Redaction and external
+File-change evidence for a worker cycle is its worktree branch diff against the
+recorded base commit. Outside a worker worktree, a dirty tree before a task is not
+evidence that the task changed every dirty file: capture a baseline when
+available and mark attribution limits when it is not. Missing check output cannot be displayed as a pass. Redaction and external
 artifact retention must not silently turn absent content into complete replay.
 
 ## 8. Real execution, mock simulation, and replay
@@ -146,7 +179,16 @@ and file-change capture require explicit OS contracts and native tests. Current
 `sh -c` adapters are legacy behavior, not a cross-platform guarantee. Windows
 UI-to-WSL execution is not a first-release requirement.
 
-## 10. Compatibility and open implementation details
+## 10. Privacy, redaction and retention
+
+Redact before persisting (DEC-017): built-in secret/token patterns, user-defined
+patterns and path globs; environment variable values are never stored. Each
+redaction is recorded as a typed gap so replay and evidence views show that
+content was removed. Full transcript capture is opt-in per project. Retention is
+configurable with an explicit prune command; exports apply the same redaction.
+All data stays on the local machine.
+
+## 11. Compatibility and open implementation details
 
 This documentation change does not add event types, wire fields, lifecycle
 variants, SQL columns, or commands. The existing models/schemas stay unchanged.

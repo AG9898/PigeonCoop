@@ -11,6 +11,9 @@ terminal/desktop clients, and mock simulation; those paths are not yet implement
 
 Native Windows and native Linux execution are both v1 release gates. Record
 results separately: a WSL/Linux pass does not verify native Windows behavior.
+Native Windows checks run on a separate Windows machine where Rust build outputs
+can execute (the primary machine returns OS error 5); CI runners are optional
+extra coverage (DEC-017).
 Use native toolchains/checkouts; no repository move is required by this doc edit.
 Headless tests/builds must not initialize Tauri or require a display/WebKit.
 
@@ -18,10 +21,14 @@ Headless tests/builds must not initialize Tauri or require a display/WebKit.
 |---|---|
 | Recording boundary | Invalid identities/transitions rejected; durable acknowledgment; idempotent retries; conflicting duplicates rejected; stable replay order |
 | Sources and gaps | Assistant assertions distinguishable from captured evidence; missing artifacts and contact loss remain visible; no fabricated terminal state |
+| Hook capture | Claude Code and Codex hook/transcript fixtures per supported harness version map to the expected source tiers; unsupported capabilities recorded as missing |
+| Concurrency | Several processes appending to one SQLite database under contention keep unique report identities and gapless per-run order |
+| Redaction | Seeded secrets never reach the database or exports; each redaction appears as a typed gap; prune removes expired data only |
 | CLI | Machine output parses under redirection; diagnostics separate; no TTY/display requirement; nonzero failure exits |
 | MCP | Protocol-clean stdio; same operations/projections as CLI; reconnect does not adopt or dispatch a run |
-| Built-in template | Accepted plan precedes board writes; dependency readiness; one fresh worker/task per cycle; explicit tasks/iterations bound; stop on failure, blocking, malformed summary, or no progress |
-| Control | Request, acknowledgment, and outcome remain distinct; disconnected owner cannot report a completed cancel or manufacture approval |
+| Built-in template | Accepted plan precedes board writes; dependency readiness; one fresh worker/task per cycle in its own worktree; explicit tasks/iterations bound; JSON summaries schema-validated; stop on failure, blocking, malformed summary, or no progress |
+| Skill evals | Scripted runs with stubbed workers check bound-before-dispatch, each halt condition and one task per cycle for both supported harnesses |
+| Control | Request, acknowledgment, and outcome remain distinct; hooks deliver pending requests and record delivery; disconnected owner cannot report a completed cancel or manufacture approval |
 | Owner/viewer lifecycle | Viewer closure leaves owner work unaffected; recorder restart does not retry/adopt; reopening backfills then follows without gaps/duplicates |
 | Project evidence | Board/plan revisions retained; dirty baseline attribution explicit; missing/skipped checks never become passes |
 | Simulation | Explicit mock outcomes exercise routes/review/retry/limits; no real agent/shell/network calls or repository writes; isolated storage |

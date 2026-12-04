@@ -68,7 +68,10 @@ See [INTEGRATION_CONTRACT.md](INTEGRATION_CONTRACT.md) for target boundaries.
 ### Skill and general workflow model
 
 Package instructions and tool usage for planning, workboard authoring, bounded
-execution, reporting, review, and recovery. Retain explicit definitions, node
+execution, reporting, review, and recovery. v1 supports Claude Code and Codex,
+built on shared conventions (Agent Skills SKILL.md, AGENTS.md, lifecycle hooks)
+so other harnesses can be added later (DEC-017). The skill ships with a scripted
+eval suite that checks the loop's bound and halt behavior. Retain explicit definitions, node
 contracts, revision identity, deterministic routing, and bounded retries.
 Do not hardcode one repository's task IDs, paths, or group names.
 
@@ -80,9 +83,11 @@ Review. These describe steps; Rust does not become a second real-work scheduler.
 1. project-plan gathers context and agrees documentation direction with the user.
 2. edit-workboard writes dependency-aware tasks using the project's contract.
 3. ralphloop starts one fresh worker per cycle with an explicit iterations:N
-   or tasks:N bound, checking the bound before dispatch.
+   or tasks:N bound, checking the bound before dispatch. Each cycle runs in its
+   own git worktree and branch from a recorded base commit (DEC-017).
 4. Each worker invokes start-task for at most one startable task, verifies it,
-   updates relevant docs, and returns its structured summary.
+   updates relevant docs, and returns a JSON summary validated against a
+   published schema.
 5. The owner records outcomes and halts on failure, blocking, missing/invalid
    summaries, lack of task progress, or the configured limit.
 
@@ -106,8 +111,9 @@ Link plans/document revisions, task dependencies, workflows, task cycles, runs,
 artifacts, changed files/diffs, and verification results. Show ownership,
 recording coverage, requested actions, and acknowledged outcomes.
 
-This is a project activity model. Source-code knowledge-graph extraction is not
-required in v1. Do not imply every command, edit, or agent thought is captured
+This is a project activity model. Harness hooks and session transcripts are the
+primary capture sources; assistant reports are labelled assertions (DEC-017).
+Source-code knowledge-graph extraction is not required in v1. Do not imply every command, edit, or agent thought is captured
 automatically. Represent missing evidence and sources explicitly.
 
 ### Optional desktop and terminal clients
@@ -150,14 +156,25 @@ complete coverage.
 
 No Rust types, JSON schemas, or SQL migrations change in this documentation pass.
 
+### Privacy
+
+Redact secrets before persisting, record each redaction as a visible gap, keep
+full transcript capture opt-in, make retention configurable with a prune command,
+and keep all data local (DEC-017).
+
 ### Platforms and distribution
 
 Native Windows and native Linux execution are both required for v1. Windows may
 be the primary interactive development environment; Linux remains a release and
 verification target. WSL Linux testing does not verify native Windows execution.
-A Windows viewer controlling WSL agents is deferred.
+A Windows viewer controlling WSL agents is deferred. Native Windows verification
+runs on a separate Windows machine where Rust build outputs can execute; CI
+runners are optional extra coverage (DEC-017).
 
-Distribute a coherent Rust toolset with skill setup, CLI, and MCP entry points.
+Distribute a coherent Rust toolset with skill setup, CLI, and MCP entry points
+under the `pigeoncoop` name; the rename from `agent-arcade` (binaries, packages,
+app identifier, data paths) happens in the packaging step with a one-time local
+data migration.
 Desktop installation/launch is optional. A headless install must not require a
 display or Tauri/WebKit dependencies. Terminal toolkit, installer layout, command
 names, and registry submissions are implementation choices. Existing manifests
@@ -169,7 +186,7 @@ do not prove the new package exists.
 - replacement coding-agent harness or general-purpose chat application
 - cloud orchestration, distributed workers, or collaborative editing
 - unconstrained worker spawning or runtime graph mutation
-- universal assistant/provider support
+- assistant support beyond Claude Code and Codex in v1
 - codebase knowledge-graph extraction in the first release
 - outcome/cost prediction from mock simulation
 - native-Rust desktop renderer rewrite or mandatory RPG visual identity
@@ -188,7 +205,9 @@ A developer on either supported OS can:
 - distinguish disconnection, stale/missing coverage, and pending requests from
   confirmed lifecycle outcomes;
 - replay completed/interrupted records without side effects;
-- simulate failure, review, retry, and limit paths without repository changes.
+- simulate failure, review, retry, and limit paths without repository changes;
+- see where secrets were redacted and which captures are missing, without the
+  redacted content ever being stored;
 - recognize the same session/task identity in the new desktop pixel workspace
   and terminal representation, including static and plain-text fallbacks.
 
