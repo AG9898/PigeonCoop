@@ -17,12 +17,14 @@ use uuid::Uuid;
 use core_engine::validation::WorkflowValidator;
 use event_model::report::{
     ControlAction, ControlOutcome, ControlPhase, ControlRequest, Harness, OwnerIdentity, RecordMode,
-    ReportBody, ReportEnvelope, SourceTier, CONTROL_REQUEST_SCHEMA_VERSION, REPORT_SCHEMA_VERSION,
+    ReportBody, ReportEnvelope, RequestOrigin, SourceTier, CONTROL_REQUEST_SCHEMA_VERSION, REPORT_SCHEMA_VERSION,
 };
 use persistence::recording::{AppendAck, RecordCursor, RecordError, Recorder, RunContext};
 use persistence::redaction::CapturePolicy;
 use persistence::sqlite::Db;
 use workflow_model::workflow::WorkflowDefinition;
+
+pub mod mcp;
 
 /// Version of the stdout envelope (`cli_output_version`).
 pub const CLI_OUTPUT_VERSION: u32 = 1;
@@ -53,7 +55,8 @@ pub const USAGE: &str = "usage: pigeoncoop [--db PATH] <command>
   policy get
   policy set [FILE|-]
   prune [--now RFC3339]
-  prune history";
+  prune history
+  mcp                      (MCP server on stdio; see docs/INTEGRATION_CONTRACT.md §13)";
 
 /// Stable error codes and their exit statuses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -209,11 +212,14 @@ fn to_json<T: serde::Serialize>(v: &T) -> Value {
 }
 
 /// Resolve the database path: `--db`, then `$PIGEONCOOP_DB`, then the default.
-fn db_path(args: &Args, env_db: Option<String>) -> PathBuf {
-    args.flag("db")
-        .map(PathBuf::from)
+pub(crate) fn db_path_from(flag: Option<&str>, env_db: Option<String>) -> PathBuf {
+    flag.map(PathBuf::from)
         .or_else(|| env_db.filter(|s| !s.is_empty()).map(PathBuf::from))
         .unwrap_or_else(|| PathBuf::from(DEFAULT_DB))
+}
+
+fn db_path(args: &Args, env_db: Option<String>) -> PathBuf {
+    db_path_from(args.flag("db"), env_db)
 }
 
 fn open_db(path: &PathBuf) -> Result<Db, CliError> {
@@ -226,10 +232,17 @@ fn open_db(path: &PathBuf) -> Result<Db, CliError> {
 
 /// Run one CLI invocation. `args` excludes the program name.
 pub fn run(args: &[String], stdin: &mut dyn Read, env_db: Option<String>) -> Outcome {
+    run_as(args, stdin, env_db, RequestOrigin::Cli)
+}
+
+/// Run one invocation of the shared command dispatcher on behalf of `origin`
+/// (the CLI or the MCP server, FOUND-902). The origin only labels control
+/// requests; every other operation and its output envelope is identical.
+pub fn run_as(args: &[String], stdin: &mut dyn Read, env_db: Option<String>, origin: RequestOrigin) -> Outcome {
     let mut diagnostics = Vec::new();
     let parsed = Args::parse(args);
     let command = args.iter().filter(|a| !a.starts_with("--")).take(2).cloned().collect::<Vec<_>>().join(" ");
-    let result = parsed.and_then(|a| dispatch(&a, stdin, env_db, &mut diagnostics));
+    let result = parsed.and_then(|a| dispatch(&a, stdin, env_db, origin, &mut diagnostics));
     match result {
         Ok(data) => Outcome {
             exit_code: 0,
@@ -258,6 +271,7 @@ fn dispatch(
     args: &Args,
     stdin: &mut dyn Read,
     env_db: Option<String>,
+    origin: RequestOrigin,
     diag: &mut Vec<String>,
 ) -> Result<Value, CliError> {
     let group = args.pos(0, "command")?;
@@ -312,7 +326,7 @@ fn dispatch(
             report_append(args.positional.get(2).map(String::as_str), stdin, &rec)
         }
         ("hook", _) => hook(args, stdin, &rec),
-        ("control", Some("request")) => control_request(args, &rec),
+        ("control", Some("request")) => control_request(args, &rec, origin),
         ("control", Some("pending")) => control_pending(args, &rec),
         ("control", Some("report")) => control_report(args, &rec),
         ("policy", Some("get")) => {
@@ -563,7 +577,7 @@ fn hook_report(ctx: &RunContext, report_id: String, body: ReportBody) -> ReportE
     }
 }
 
-fn control_request(args: &Args, rec: &Recorder<'_>) -> Result<Value, CliError> {
+fn control_request(args: &Args, rec: &Recorder<'_>, origin: RequestOrigin) -> Result<Value, CliError> {
     args.reject_unknown(&["action", "actor", "reason", "target-revision", "request-id"])?;
     let run_id = parse_uuid(args.pos(2, "RUN_ID")?, "RUN_ID")?;
     let ctx = rec
@@ -578,7 +592,7 @@ fn control_request(args: &Args, rec: &Recorder<'_>) -> Result<Value, CliError> {
         run_id,
         owner_session_id: ctx.owner.session_id.clone(),
         action: parse_enum::<ControlAction>(args.required("action")?, "action")?,
-        origin: event_model::report::RequestOrigin::Cli,
+        origin,
         actor: args.required("actor")?.to_owned(),
         target_revision: args.flag("target-revision").map(str::to_owned),
         reason: args.flag("reason").map(str::to_owned),

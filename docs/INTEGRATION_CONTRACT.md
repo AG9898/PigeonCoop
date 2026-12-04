@@ -2,7 +2,7 @@
 
 **Accepted target requirements, 2026-10-27 (DEC-014), refined 2026-12-04
 (DEC-017). Not an implemented API, except where a section says implemented
-(§10 redaction, §11 recorder, §12 headless CLI).**
+(§10 redaction, §11 recorder, §12 headless CLI, §13 MCP server).**
 
 v1 supports Claude Code and Codex. Integration follows shared conventions (Agent
 Skills SKILL.md, AGENTS.md, hook-style lifecycle events) so further harnesses can
@@ -217,7 +217,8 @@ record is past the cutoff and records itself in `retention_prunes`/`pruned_runs`
 (`inspect_run.pruned_by`); it is refused without a retention policy. `export_run`
 re-applies redaction, including to legacy events. CLI/MCP surfaces for policy,
 prune and export are `pigeoncoop policy get|set`, `pigeoncoop prune [history]` and
-`pigeoncoop run export` (FOUND-901, §12); MCP surfaces remain pending (FOUND-902).
+`pigeoncoop run export` (FOUND-901, §12) and the MCP tools `policy_get`,
+`policy_set`, `prune`, `prune_history` and `run_export` (FOUND-902, §13).
 
 ## 11. Compatibility and open implementation details
 
@@ -231,8 +232,8 @@ and the additive SQLite migration `002_assistant_reports.sql`. See
 coordination, idempotent appends with gapless per-run sequences, a merged
 legacy/report view with a durable cursor, and read-time coverage, lost-contact
 and pending-request projections. The headless CLI and hook handler over it are
-specified in §12 (FOUND-901); MCP and per-harness capture profiles remain pending
-(FOUND-902, ADAPT-901).
+specified in §12 (FOUND-901) and the MCP server in §13 (FOUND-902); per-harness
+capture profiles remain pending (ADAPT-901).
 
 Retain legacy desktop workflows and traces, mark their provenance/capture
 coverage as legacy/unspecified, and do not invent source evidence. Keep current
@@ -299,3 +300,65 @@ yields only newer records, without gaps or duplicates.
 Delivery is recorded only by the hook handler; acknowledgment and outcome only
 by the owner session (`assistant_report` tier). No command starts, resumes or
 replaces an agent.
+
+## 13. MCP server (implemented, FOUND-902, DEC-023)
+
+`pigeoncoop [--db PATH] mcp` serves MCP over stdio (module `crates/cli/src/mcp.rs`).
+The database resolves as in §12 (`--db`, `$PIGEONCOOP_DB`, default). Harness
+configuration: `{"command": "pigeoncoop", "args": ["mcp"]}`.
+
+**Protocol version.** Pinned target: MCP specification **2025-11-25**. `initialize`
+must carry `protocolVersion`; the server answers with the same value when it is
+`2025-11-25` or `2025-06-18`, otherwise with `2025-11-25` (the client disconnects
+if it cannot use it) and logs the mismatch on stderr. Before `initialize` only
+`ping` is served (`-32600` otherwise); a second `initialize` is refused. Server
+capabilities: `tools` only (`listChanged: false`). Resources, prompts, MCP Apps
+views and the tasks extension are not offered in v1.
+
+**Transport.** Newline-delimited JSON-RPC 2.0. stdout carries only protocol
+messages (one per line); diagnostics, including the shared dispatcher's
+`pigeoncoop: database ...` lines, go to stderr. Batches (arrays) get `-32600`;
+unparsable lines `-32700` with `id: null`; unknown methods `-32601`; unknown tools
+or malformed `tools/call` params `-32602`. EOF on stdin ends the server with
+exit 0.
+
+**Tools.** Each tool is a typed schema over one §12 command and runs the same
+dispatcher (`run_as`), so validation, redaction, pinning and idempotency are
+shared, not reimplemented. Arguments are snake_case versions of the CLI flags and
+positionals; `additionalProperties` is false and the database cannot be chosen
+per call.
+
+| Tool | CLI command | Annotations |
+|---|---|---|
+| `workflow_validate {workflow}` | `workflow validate` | read-only |
+| `run_open {workflow_id, workflow_revision, harness, session_id, run_id?, harness_version?, mode?, source?}` | `run open` | idempotent |
+| `run_list`, `run_inspect {run_id}`, `run_history {run_id, cursor?, limit?}`, `run_gaps {run_id}`, `run_export {run_id}` | `run ...` | read-only |
+| `cycle_reports {cycle_id}` | `cycle reports` | read-only |
+| `report_append {report: object \| array}` | `report append` | idempotent by `report_id` |
+| `control_request {run_id, action, actor, reason?, target_revision?, request_id?}` | `control request` (origin `mcp`) | not idempotent |
+| `control_pending {session_id? \| run_id?}` | `control pending` | read-only |
+| `control_report {request_id, session_id, phase, outcome?, detail?}` | `control report` | idempotent |
+| `policy_get`, `policy_set {policy}` | `policy get\|set` | read-only / idempotent |
+| `prune {now?}`, `prune_history` | `prune [history]` | destructive / read-only |
+
+The hook handler is not an MCP tool (harness hooks invoke the CLI), and no tool
+starts, resumes, retries or replaces an agent; desktop `start_run` handlers are
+not adapted.
+
+**Results.** `structuredContent` is exactly the §12 output envelope
+(`cli_output_version`, `ok`, `command`, `data` or `error`); `content[0].text` is
+the same JSON as text. `isError` is `true` whenever `ok` is false, with the §12
+`error.code` (tool-argument problems use `usage`). Exit statuses do not apply.
+
+**Control phases.** `control_request` returns `state: "requested"` and appends no
+report. `control_report` accepts `acknowledged`, `declined` or `outcome_observed`
+(with `outcome`) only from the request's owner session; `delivered` is not
+accepted (recorded by hooks only). No tool approves on anyone's behalf.
+
+**Connection lifecycle.** The server keeps no run, owner or session identity:
+the MCP host session is not the run owner (§1). Every tool call opens the
+database and appends through the `Recorder`, so a lost connection loses nothing
+already acknowledged, a reconnect (new process) resumes with `run_history` from
+the last `next_cursor`, re-sent reports return `duplicate` acks, and opening or
+reporting into an existing run from another session is a `conflict`. Losing the
+connection is not evidence about the run (§4).

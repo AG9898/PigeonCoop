@@ -1,7 +1,7 @@
 {
   "project": {
     "name": "PigeonCoop",
-    "updated_at": "2026-12-04T23:59:45Z",
+    "updated_at": "2026-12-04T21:38:16Z",
     "source_docs": [
       "docs/README.md",
       "docs/PRD.md",
@@ -3540,14 +3540,15 @@
         "docs/REPO_STRUCTURE.md"
       ],
       "estimate": "M",
-      "status": "todo",
+      "status": "done",
       "priority": "high",
       "type": "implementation",
       "summary": "Expose the shared recording contract through MCP",
       "blocked_by": [],
       "notes": [
         "Inserted 2026-12-04 from docs/implementation-tasks.draft.json and revised for DEC-017.",
-        "Paths for new package/client surfaces are planned; confirm concrete locations during implementation."
+        "Paths for new package/client surfaces are planned; confirm concrete locations during implementation.",
+        "Done 2026-12-04: `pigeoncoop mcp` in crates/cli/src/mcp.rs over the shared CLI dispatcher; pinned MCP 2025-11-25 (DEC-023, INTEGRATION_CONTRACT §13). Simulation tools deferred to TEST-900 per DEC-023."
       ],
       "commands": [
         "cargo test --workspace --exclude agent-arcade"

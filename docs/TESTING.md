@@ -6,7 +6,8 @@ The current Agent Arcade implementation is a Tauri desktop application. The
 existing layers/runbooks below remain migration regression coverage. The accepted
 PigeonCoop direction (DEC-014) adds assistant-owned reporting, CLI/MCP, optional
 terminal/desktop clients, and mock simulation. Recording (FOUND-900/903), the
-headless CLI (FOUND-901) and mock simulation (ENGINE-900) are implemented; the
+headless CLI (FOUND-901), the MCP stdio server (FOUND-902) and mock simulation
+(ENGINE-900) are implemented; the
 other target paths are not yet.
 
 ## Target verification matrix (DEC-014)
@@ -196,6 +197,29 @@ owner-only acknowledgment/outcome, `not_found`), and policy/redaction gaps/expor
 ```bash
 cargo test -p pigeoncoop-cli
 cargo tree -p pigeoncoop-cli | grep -iE "tauri|webkit|gtk|wry"   # expect no output
+```
+
+### MCP server suite (FOUND-902)
+
+`crates/cli/tests/mcp.rs` runs `pigeoncoop --db PATH mcp` as a subprocess with
+piped stdio and asserts every stdout line is one JSON-RPC 2.0 message. Covered:
+initialization gate, pinned version `2025-11-25` and fallback for unsupported
+client versions, protocol vs tool-execution errors, no hook/orchestration tools,
+diagnostics only on stderr, clean exit on EOF; CLI and MCP fixtures (same run id,
+reports and request id, run in separate databases) yielding identical
+`run history`/`run export`/`run gaps` and `run inspect` (differing only in request
+origin `cli`/`mcp`) after dropping `*_at` wall-clock fields; reconnect (new
+process) returning `duplicate` acks, an empty page from the saved cursor and
+`conflict` for another session opening or reporting into the run; and distinct
+control phases (no delivered/acknowledged state from creating a request,
+`delivered` not reportable, owner-only acknowledgment, outcome required).
+Unit tests in `src/mcp.rs` cover version negotiation, malformed messages and
+argument-to-command mapping (unknown/missing arguments, enum values, values
+starting with `-`).
+
+```bash
+cargo test -p pigeoncoop-cli --test mcp
+cargo test -p pigeoncoop-cli --lib mcp
 ```
 
 ### Versioned report contract (EVENT-900)

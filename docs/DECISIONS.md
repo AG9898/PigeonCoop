@@ -1241,6 +1241,57 @@ traces carry engine payload vocabulary only, with mode as the marker.
 application-owned simulation database path belong with FOUND-902/TEST-900.
 Viewers label stored simulation runs from `RunContext.mode`.
 
+## DEC-023 — MCP stdio server over the shared CLI dispatcher (FOUND-902)
+
+**Date:** 2026-12-04
+
+**Status:** accepted; implemented in `crates/cli/src/mcp.rs` (`pigeoncoop mcp`).
+Contract in INTEGRATION_CONTRACT.md §13.
+
+**Context:** FOUND-902 requires an MCP entry point using the same domain services
+and recording identities as the CLI, protocol-clean stdio, a pinned and checked
+protocol version, reconnects that neither adopt ownership nor duplicate reports,
+and tools that keep control requests, acknowledgments and outcomes distinct. No
+MCP crate is used in the workspace, and the needed surface (initialize, ping,
+tools/list, tools/call over stdio) is small.
+
+**Decision:**
+
+1. **Hand-written stdio JSON-RPC, no SDK.** Synchronous newline-delimited
+   JSON-RPC 2.0 with `serde_json`; no async runtime or new dependency.
+2. **Pinned version.** Target MCP specification `2025-11-25`; `2025-06-18` is also
+   accepted because the used subset is unchanged. Other requested versions are
+   answered with `2025-11-25` per the spec's negotiation rule. Requests other than
+   `ping` before `initialize` are refused.
+3. **One dispatcher.** Each MCP tool is a typed input schema over one CLI command.
+   Arguments are translated to the command's argv (`--flag=value`, server-fixed
+   `--db`) and stdin, and executed by `run_as` with `RequestOrigin::Mcp`. The tool
+   result's `structuredContent` is the CLI output envelope; `isError` mirrors
+   `ok: false`. The hook handler stays CLI-only.
+4. **Stateless connections.** The server stores no run/owner/session identity
+   between calls; ownership comes only from pinned run contexts (DEC-021) and
+   deduplication from `report_id` (DEC-018).
+5. **Single binary.** `mcp` is a subcommand of `pigeoncoop` rather than a separate
+   binary, so harness configuration and database resolution match the CLI.
+
+**Alternatives considered:** the `rmcp` SDK (rejected for v1: async runtime and a
+larger dependency surface for four methods; reconsider if resources, HTTP or the
+tasks extension are needed); refactoring every command into typed service
+functions shared by both front ends (deferred: larger change with no behavioral
+gain now; argv translation keeps one validated path); a separate `pigeoncoop-mcp`
+binary (rejected: duplicate packaging and db resolution).
+
+**Tradeoffs:** Tool argument errors are reported with CLI vocabulary (`usage`) and
+some messages name CLI flags. Each call reopens the database (cheap with WAL; no
+long-lived connection to invalidate on reconnect). Simulation is not exposed:
+DEC-022's simulation commands and default simulation database remain with
+TEST-900, which can add them to the dispatcher and gain MCP tools by adding a
+table entry.
+
+**Follow-up implications:** ADAPT-901/900/902 configure harnesses with
+`pigeoncoop mcp`; new CLI commands become MCP tools by adding a `TOOLS` entry;
+moving to a newer MCP revision updates `MCP_PROTOCOL_VERSION` and §13.
+
 ## Open implementation details
 
 The accepted product direction is settled. Exact wire names, versioned payloads,

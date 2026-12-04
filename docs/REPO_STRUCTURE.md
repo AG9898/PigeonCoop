@@ -3,7 +3,8 @@
 ## Accepted target boundaries (DEC-014, 2026-10-27)
 
 The actual tree below is the existing desktop-first implementation, not the new
-package layout. CLI, MCP, terminal, and skill entry points are planned. Keep
+package layout. CLI and MCP entry points exist in `crates/cli`; terminal and skill
+entry points are planned. Keep
 current binary/package names until a deliberate rename; do not create empty
 crates merely to match this document.
 
@@ -157,11 +158,13 @@ crates/
       sqlite/            # Db open (WAL + busy timeout) and migrations
   simulation/
     src/
-  cli/                   # `pigeoncoop` headless CLI + hook handler (FOUND-901, DEC-021)
+  cli/                   # `pigeoncoop` headless CLI + hook handler (FOUND-901, DEC-021) and MCP server (FOUND-902, DEC-023)
     src/
-      lib.rs             # Commands, output envelope, error codes
+      lib.rs             # Commands, output envelope, error codes, shared dispatcher
+      mcp.rs             # `pigeoncoop mcp`: stdio JSON-RPC, tool schemas over the dispatcher
       main.rs            # Binary entry: stdout JSON, stderr diagnostics
     tests/cli.rs         # Drives the real binary with redirected stdio
+    tests/mcp.rs         # Drives `pigeoncoop mcp`: protocol, parity, reconnect
 
 schemas/
   workflow.schema.json
@@ -232,7 +235,9 @@ hook and viewer processes (DEC-019); it has no Tauri or executor dependency.
 Package `pigeoncoop-cli`, binary `pigeoncoop`: headless access to the shared
 `Recorder` and workflow validator for skills, hooks and CI (DEC-021). Depends
 only on the shared crates (no Tauri/WebKit/display). Contract in
-[`INTEGRATION_CONTRACT.md`](INTEGRATION_CONTRACT.md) §12.
+[`INTEGRATION_CONTRACT.md`](INTEGRATION_CONTRACT.md) §12. `pigeoncoop mcp`
+(`src/mcp.rs`) serves the same commands as MCP tools over stdio (FOUND-902,
+DEC-023, §13).
 
 ### `crates/simulation`
 Isolated mock simulation (ENGINE-900, DEC-022): `workflow.rs` (scripted
