@@ -6,6 +6,7 @@ members = [
     "crates/runtime-adapters",
     "crates/persistence",
     "crates/simulation",
+    "crates/cli",
     "apps/desktop/src-tauri",
 ]
 resolver = "2"

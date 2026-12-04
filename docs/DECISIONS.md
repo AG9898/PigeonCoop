@@ -1106,6 +1106,77 @@ export via CLI/MCP. ADAPT-901 should pass harness environment values to
 harness's. Legacy desktop event redaction at ingest waits for the desktop
 migration to `Recorder`.
 
+## DEC-021 — Headless `pigeoncoop` CLI contract and pinned run owner (FOUND-901)
+
+**Date:** 2026-12-04
+
+**Status:** accepted; implemented in `crates/cli` (package `pigeoncoop-cli`,
+binary `pigeoncoop`) and `crates/persistence/src/recording.rs`.
+
+**Context:** FOUND-901 requires concrete CLI command names, a machine-output and
+error contract, a hook-handler entry point, stable reconnect cursors, and control
+requests that never claim execution. DEC-019 provided the shared `Recorder` but
+no way to associate a run with its owner beyond each report's envelope, and did
+not stop a second session from reporting into an existing run.
+
+**Decision:**
+
+1. **Crate and name.** New workspace crate `crates/cli` with binary `pigeoncoop`
+   (DEC-017 allows new entry points to use the product name). Dependencies are
+   the shared Rust crates only; no Tauri, WebKit, display or TTY handling. Argument
+   parsing is hand-written to avoid a new dependency.
+2. **Output contract.** Each invocation writes exactly one JSON line to stdout:
+   `{"cli_output_version":1,"ok":true,"command":"<group sub>","data":...}` or
+   `{"cli_output_version":1,"ok":false,"command":...,"error":{"code","message","details"?}}`.
+   Diagnostics (database path, error text, usage) go to stderr only. Exit codes:
+   0 ok; 1 `internal`; 2 `usage`; 3 `invalid_input`/`workflow_invalid`;
+   4 `conflict`; 5 `not_found`/`no_retention_policy`.
+3. **Database.** `--db PATH`, else `$PIGEONCOOP_DB`, else
+   `./.pigeoncoop/recording.db` (parent created on demand). Every invocation
+   opens it directly (DEC-017 WAL + busy timeout). The default path moves with
+   the TEST-900 packaging/rename work if that task changes data locations.
+4. **Pinned run context.** The first report of a run pins owner (harness +
+   `session_id`), `workflow_id`, `workflow_revision` and mode. `append_report`
+   rejects later reports that differ (`RecordError::RunContextConflict`, CLI
+   `conflict`), inside the append transaction. Worker sessions report under the
+   owner `session_id` with `worker_session_id`. `run open` appends an
+   `activity` report `recording.opened` (report id `recording.opened:<run_id>`)
+   and is idempotent for the same owner.
+5. **Hook handler.** `pigeoncoop hook --harness H` reads the harness payload from
+   stdin, takes `session_id`/`hook_event_name` from it (flags override), appends a
+   `hook`-tier activity `hook.<event>` to the session's most recent run, records
+   `delivered` once per pending request (deterministic id
+   `control-delivered:<request_id>`), and returns pending requests. A session
+   with no recorded run returns `recorded:false` with exit 0, so unrelated
+   sessions are not broken. Translating pending requests into harness
+   block/continue responses is the ADAPT-901 capture profile's job. Default hook
+   report ids are random (`hook:<uuid>`); profiles pass `--report-id` when the
+   harness payload offers a stable identity.
+6. **Cursors.** `run history` takes and returns `LEGACY:REPORT` cursor strings
+   (last-seen sequences of `RecordCursor`); `may_have_more` is true for a full page.
+7. **Control requests.** `control request` stores a request (origin `cli`) for the
+   run's pinned owner and returns `state: "requested"` only. `control report` is
+   restricted to the owner session and phases `acknowledged`, `declined` and
+   `outcome_observed` (source `assistant_report`); `delivered` comes only from the
+   hook handler. Nothing in the CLI starts, resumes or replaces an agent.
+
+**Alternatives considered:** clap (rejected for now: new dependency, not in the
+offline registry); NDJSON streaming output (rejected: one document per call is
+simpler for skills and hooks; `follow` can be added later on the same cursor);
+owner association by environment variables only (rejected: hooks receive the
+session id in their payload, and the database is the shared source); owner
+conflict checks only in the CLI (rejected: racy and bypassable by MCP).
+
+**Tradeoffs:** A session's hooks attach to its most recently active run, so one
+session driving two runs concurrently is not distinguished (v1 cycles are
+sequential). Random default hook ids make harness redelivery appear as new
+records unless the profile supplies `--report-id`. `run list` scans reports.
+
+**Follow-up implications:** FOUND-902 exposes the same operations over MCP with
+origin `mcp`. ADAPT-901 wraps `pigeoncoop hook` per harness and maps pending
+requests to block decisions. Workflow registration/import into SQLite is not a
+CLI command yet; `workflow validate` checks a definition file only.
+
 ## Open implementation details
 
 The accepted product direction is settled. Exact wire names, versioned payloads,

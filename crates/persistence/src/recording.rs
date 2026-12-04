@@ -33,8 +33,8 @@ use uuid::Uuid;
 
 use event_model::event::RunEvent;
 use event_model::report::{
-    CaptureCapability, ControlPhase, ControlRequest, CoverageRecord, DuplicateCheck, Provenance,
-    ReportBody, ReportEnvelope, ReportValidationError,
+    CaptureCapability, ControlPhase, ControlRequest, CoverageRecord, DuplicateCheck, OwnerIdentity,
+    Provenance, RecordMode, ReportBody, ReportEnvelope, ReportValidationError,
 };
 
 use crate::redaction::{
@@ -68,6 +68,11 @@ pub enum RecordError {
 
     #[error("settings error: {0}")]
     Settings(#[from] SettingsRepoError),
+
+    /// The report disagrees with the owner, workflow revision or mode pinned by
+    /// the run's first report (FOUND-901, DEC-021): a run has one owner.
+    #[error("run {run_id} is pinned to a different {field}")]
+    RunContextConflict { run_id: Uuid, field: &'static str },
 
     /// Prune requested while the project keeps records indefinitely.
     #[error("no retention policy is configured for this project")]
@@ -207,6 +212,35 @@ pub struct RunExport {
 
 pub const RUN_EXPORT_VERSION: u32 = 1;
 
+/// Owner, workflow revision and mode pinned by a run's first report (DEC-021).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RunContext {
+    pub run_id: Uuid,
+    pub owner: OwnerIdentity,
+    pub workflow_id: Uuid,
+    pub workflow_revision: u32,
+    pub mode: RecordMode,
+    pub report_count: u64,
+    pub last_report_sequence: u64,
+    pub last_received_at: DateTime<Utc>,
+}
+
+impl RunContext {
+    fn conflict_field(&self, report: &ReportEnvelope) -> Option<&'static str> {
+        if self.owner.harness != report.owner.harness || self.owner.session_id != report.owner.session_id {
+            Some("owner")
+        } else if self.workflow_id != report.workflow_id {
+            Some("workflow_id")
+        } else if self.workflow_revision != report.workflow_revision {
+            Some("workflow_revision")
+        } else if self.mode != report.mode {
+            Some("mode")
+        } else {
+            None
+        }
+    }
+}
+
 /// Shared recording/inspection service over one database handle.
 pub struct Recorder<'db> {
     db: &'db Db,
@@ -286,6 +320,21 @@ impl<'db> Recorder<'db> {
         }
 
         let run_id = report.run_id.to_string();
+        // One owner, workflow revision and mode per run (DEC-021); checked inside
+        // the write transaction so concurrent openers cannot both win.
+        let first: Option<String> = tx
+            .query_row(
+                "SELECT envelope_json FROM reports WHERE run_id = ?1 ORDER BY sequence LIMIT 1",
+                params![run_id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if let Some(json) = first {
+            let ctx = context_from(serde_json::from_str(&json)?, 0, 0, Utc::now());
+            if let Some(field) = ctx.conflict_field(report) {
+                return Err(RecordError::RunContextConflict { run_id: report.run_id, field });
+            }
+        }
         let sequence: i64 = tx.query_row(
             "SELECT COALESCE(MAX(sequence), 0) + 1 FROM reports WHERE run_id = ?1",
             params![run_id],
@@ -353,6 +402,108 @@ impl<'db> Recorder<'db> {
         )?;
         tx.commit()?;
         Ok(RequestAck::Created)
+    }
+
+    /// Sequence of an already stored report identity, if any. Lets producers
+    /// with deterministic report ids skip re-sending (e.g. hook delivery records).
+    pub fn report_sequence(&self, report_id: &str) -> Result<Option<u64>, RecordError> {
+        Ok(self
+            .db
+            .conn()
+            .query_row("SELECT sequence FROM reports WHERE report_id = ?1", params![report_id], |r| {
+                r.get::<_, i64>(0)
+            })
+            .optional()?
+            .map(|s| s as u64))
+    }
+
+    /// Pinned context of a run, or `None` when it has no reports.
+    pub fn run_context(&self, run_id: Uuid) -> Result<Option<RunContext>, RecordError> {
+        let conn = self.db.conn();
+        let row: Option<(i64, i64, String)> = conn
+            .query_row(
+                "SELECT COUNT(*), MAX(sequence), MAX(received_at) FROM reports WHERE run_id = ?1 \
+                 HAVING COUNT(*) > 0",
+                params![run_id.to_string()],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?;
+        let Some((count, last, received)) = row else { return Ok(None) };
+        let json: String = conn.query_row(
+            "SELECT envelope_json FROM reports WHERE run_id = ?1 ORDER BY sequence LIMIT 1",
+            params![run_id.to_string()],
+            |r| r.get(0),
+        )?;
+        Ok(Some(context_from(serde_json::from_str(&json)?, count as u64, last as u64, parse_ts(&received))))
+    }
+
+    /// Every run with reports, most recently active first.
+    pub fn list_runs(&self) -> Result<Vec<RunContext>, RecordError> {
+        let mut stmt = self.db.conn().prepare(
+            "SELECT run_id FROM reports GROUP BY run_id ORDER BY MAX(received_at) DESC, run_id",
+        )?;
+        let ids = stmt
+            .query_map([], |r| r.get::<_, String>(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut out = Vec::new();
+        for id in ids.iter().filter_map(|s| s.parse::<Uuid>().ok()) {
+            if let Some(ctx) = self.run_context(id)? {
+                out.push(ctx);
+            }
+        }
+        Ok(out)
+    }
+
+    /// The run an owner session most recently reported to (hook association).
+    pub fn latest_run_for_session(&self, session_id: &str) -> Result<Option<RunContext>, RecordError> {
+        let run: Option<String> = self
+            .db
+            .conn()
+            .query_row(
+                "SELECT run_id FROM reports WHERE owner_session_id = ?1 \
+                 ORDER BY received_at DESC, sequence DESC LIMIT 1",
+                params![session_id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        match run.and_then(|r| r.parse().ok()) {
+            Some(id) => self.run_context(id),
+            None => Ok(None),
+        }
+    }
+
+    /// One stored control request by id.
+    pub fn control_request(&self, request_id: Uuid) -> Result<Option<ControlRequest>, RecordError> {
+        let json: Option<String> = self
+            .db
+            .conn()
+            .query_row(
+                "SELECT request_json FROM control_requests WHERE request_id = ?1",
+                params![request_id.to_string()],
+                |r| r.get(0),
+            )
+            .optional()?;
+        json.map(|j| Ok(serde_json::from_str(&j)?)).transpose()
+    }
+
+    /// Unresolved control requests addressed to an owner session, across runs.
+    pub fn pending_requests_for_session(&self, session_id: &str) -> Result<Vec<PendingRequest>, RecordError> {
+        let mut stmt = self.db.conn().prepare(
+            "SELECT DISTINCT run_id FROM control_requests WHERE owner_session_id = ?1 ORDER BY run_id",
+        )?;
+        let runs = stmt
+            .query_map(params![session_id], |r| r.get::<_, String>(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut out = Vec::new();
+        for run in runs.iter().filter_map(|s| s.parse::<Uuid>().ok()) {
+            out.extend(
+                self.inspect_run(run)?
+                    .pending_requests
+                    .into_iter()
+                    .filter(|p| p.request.owner_session_id == session_id),
+            );
+        }
+        Ok(out)
     }
 
     /// Reports for a run with sequence greater than `after`, ascending.
@@ -631,6 +782,19 @@ impl<'db> Recorder<'db> {
             });
         }
         Ok(out)
+    }
+}
+
+fn context_from(first: ReportEnvelope, count: u64, last: u64, received: DateTime<Utc>) -> RunContext {
+    RunContext {
+        run_id: first.run_id,
+        owner: first.owner,
+        workflow_id: first.workflow_id,
+        workflow_revision: first.workflow_revision,
+        mode: first.mode,
+        report_count: count,
+        last_report_sequence: last,
+        last_received_at: received,
     }
 }
 

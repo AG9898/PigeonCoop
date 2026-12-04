@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use event_model::event::RunEvent;
 use event_model::report::{
-    CaptureCapability, ControlPhase, ControlRequest, CoverageStatus, Provenance, ReportBody,
+    CaptureCapability, ControlPhase, Harness, ControlRequest, CoverageStatus, Provenance, ReportBody,
     ReportEnvelope, SourceTier,
 };
 
@@ -34,6 +34,9 @@ fn activity(run_id: Uuid, report_id: &str) -> ReportEnvelope {
     let mut r: ReportEnvelope = serde_json::from_str(HOOK_ACTIVITY).unwrap();
     r.run_id = run_id;
     r.report_id = report_id.to_owned();
+    // Same owner as the other fixtures: a run has exactly one owner (DEC-021).
+    r.owner.harness = Harness::ClaudeCode;
+    r.owner.session_id = "sess-7f3a".into();
     r
 }
 
@@ -198,6 +201,40 @@ fn task_cycle_query_returns_cycle_reports() {
     let got = rec.task_cycle_reports(cycle).unwrap();
     assert_eq!(got.len(), 1);
     assert!(matches!(got[0].body, ReportBody::WorkerSummary { .. }));
+}
+
+#[test]
+fn run_owner_revision_and_mode_are_pinned_by_first_report() {
+    let db = Db::open_in_memory().unwrap();
+    let rec = Recorder::new(&db);
+    rec.append_report(&activity(run_a(), "p1")).unwrap();
+
+    let mut other_owner = activity(run_a(), "p2");
+    other_owner.owner.session_id = "sess-other".into();
+    let mut other_rev = activity(run_a(), "p3");
+    other_rev.workflow_revision = 9;
+    let mut other_harness = activity(run_a(), "p4");
+    other_harness.owner.harness = Harness::Codex;
+    for (bad, field) in [(other_owner, "owner"), (other_rev, "workflow_revision"), (other_harness, "owner")] {
+        match rec.append_report(&bad) {
+            Err(RecordError::RunContextConflict { field: f, .. }) => assert_eq!(f, field),
+            other => panic!("expected context conflict, got {other:?}"),
+        }
+    }
+    assert_eq!(report_rows(&db), 1);
+
+    // A worker session under the same owner is accepted.
+    let mut worker = activity(run_a(), "p5");
+    worker.owner.worker_session_id = Some("sess-worker".into());
+    assert_eq!(rec.append_report(&worker).unwrap().sequence(), 2);
+
+    let ctx = rec.run_context(run_a()).unwrap().unwrap();
+    assert_eq!(ctx.owner.session_id, "sess-7f3a");
+    assert_eq!((ctx.report_count, ctx.last_report_sequence), (2, 2));
+    assert_eq!(rec.latest_run_for_session("sess-7f3a").unwrap().unwrap().run_id, run_a());
+    assert!(rec.latest_run_for_session("nobody").unwrap().is_none());
+    assert_eq!(rec.list_runs().unwrap().len(), 1);
+    assert_eq!(rec.report_sequence("p5").unwrap(), Some(2));
 }
 
 // ---------------------------------------------------------------------------

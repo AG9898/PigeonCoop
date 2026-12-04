@@ -1,0 +1,20 @@
+[package]
+name = "pigeoncoop-cli"
+version = "0.1.0"
+edition = "2021"
+description = "Headless CLI over the shared recording, validation and query services (FOUND-901)"
+
+# Headless by contract: no Tauri, WebKit, display or terminal dependency.
+[[bin]]
+name = "pigeoncoop"
+path = "src/main.rs"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+uuid = { workspace = true }
+chrono = { workspace = true }
+workflow-model = { path = "../workflow-model" }
+event-model = { path = "../event-model" }
+core-engine = { path = "../core-engine" }
+persistence = { path = "../persistence" }

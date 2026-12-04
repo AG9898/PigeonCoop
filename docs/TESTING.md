@@ -166,6 +166,25 @@ cargo test -p persistence tests::recording   # shared Recorder + multi-process c
 cargo test -p persistence tests::redaction   # redaction, transcript policy, prune, export
 ```
 
+### Headless CLI suite (FOUND-901)
+
+`crates/cli/tests/cli.rs` runs the built `pigeoncoop` binary with stdin, stdout and
+stderr piped (no TTY) and `DISPLAY`/`WAYLAND_DISPLAY` removed, against a
+temporary database per test. Each call asserts stdout is exactly one JSON line
+with `cli_output_version`. Covered: workflow validation (`workflow_invalid`, exit
+3), usage/input errors with diagnostics only on stderr, pinned run owner on
+`run open` (`conflict`, exit 4), report append idempotency and batch failure
+details, cursor backfill/reconnect/follow over `run history`, hook with no open
+run, the control request lifecycle (requested, delivered once by the hook,
+owner-only acknowledgment/outcome, `not_found`), and policy/redaction gaps/export
+/prune through the CLI. `recording.rs` also checks owner/revision/mode pinning
+(`run_owner_revision_and_mode_are_pinned_by_first_report`).
+
+```bash
+cargo test -p pigeoncoop-cli
+cargo tree -p pigeoncoop-cli | grep -iE "tauri|webkit|gtk|wry"   # expect no output
+```
+
 ### Versioned report contract (EVENT-900)
 
 `crates/event-model/src/tests/report.rs` loads every example in `schemas/examples/`

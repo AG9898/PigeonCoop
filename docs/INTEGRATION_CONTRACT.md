@@ -1,7 +1,8 @@
 # Assistant Integration Contract
 
 **Accepted target requirements, 2026-10-27 (DEC-014), refined 2026-12-04
-(DEC-017). Not an implemented API.**
+(DEC-017). Not an implemented API, except where a section says implemented
+(§10 redaction, §11 recorder, §12 headless CLI).**
 
 v1 supports Claude Code and Codex. Integration follows shared conventions (Agent
 Skills SKILL.md, AGENTS.md, hook-style lifecycle events) so further harnesses can
@@ -206,7 +207,8 @@ activity payloads are dropped and `transcript` coverage is `partial`.
 record is past the cutoff and records itself in `retention_prunes`/`pruned_runs`
 (`inspect_run.pruned_by`); it is refused without a retention policy. `export_run`
 re-applies redaction, including to legacy events. CLI/MCP surfaces for policy,
-prune and export remain pending (FOUND-901/FOUND-902).
+prune and export are `pigeoncoop policy get|set`, `pigeoncoop prune [history]` and
+`pigeoncoop run export` (FOUND-901, §12); MCP surfaces remain pending (FOUND-902).
 
 ## 11. Compatibility and open implementation details
 
@@ -219,10 +221,72 @@ and the additive SQLite migration `002_assistant_reports.sql`. See
 `persistence::recording::Recorder` (FOUND-900, DEC-019): WAL + busy-timeout write
 coordination, idempotent appends with gapless per-run sequences, a merged
 legacy/report view with a durable cursor, and read-time coverage, lost-contact
-and pending-request projections. CLI/MCP commands and hook capture that call it
-remain pending (FOUND-901+).
+and pending-request projections. The headless CLI and hook handler over it are
+specified in §12 (FOUND-901); MCP and per-harness capture profiles remain pending
+(FOUND-902, ADAPT-901).
 
 Retain legacy desktop workflows and traces, mark their provenance/capture
 coverage as legacy/unspecified, and do not invent source evidence. Keep current
 binary/package names until an explicit rename. Exact wire names, local IPC,
 terminal toolkit, and installer layout remain scoped implementation decisions.
+
+## 12. Headless CLI (implemented, FOUND-901, DEC-021)
+
+Binary `pigeoncoop` (crate `crates/cli`, package `pigeoncoop-cli`). It depends only
+on the shared Rust crates and works with redirected stdio, no TTY and no display.
+
+**Database:** `--db PATH`, else `$PIGEONCOOP_DB`, else `./.pigeoncoop/recording.db`.
+
+**Output:** exactly one JSON line on stdout per invocation; diagnostics on stderr.
+
+```json
+{"cli_output_version":1,"ok":true,"command":"run history","data":{...}}
+{"cli_output_version":1,"ok":false,"command":"run open","error":{"code":"conflict","message":"..."}}
+```
+
+| Exit | `error.code` |
+|---|---|
+| 0 | (success) |
+| 1 | `internal` |
+| 2 | `usage` |
+| 3 | `invalid_input`, `workflow_invalid` (`details.errors` lists validator errors) |
+| 4 | `conflict` (report identity, pinned run context, non-owner control report) |
+| 5 | `not_found`, `no_retention_policy` |
+
+**Commands:**
+
+| Command | Operation |
+|---|---|
+| `workflow validate <FILE\|->` | Validate a workflow definition (no database) |
+| `run open --workflow-id --workflow-revision --harness --session-id [--run-id --harness-version --mode --source]` | Open an owner-associated recording; idempotent for the same owner |
+| `run list` / `run inspect RUN_ID` | Pinned run contexts; derived inspection (coverage, contact, pending requests, redactions, prunes) |
+| `run history RUN_ID [--cursor L:R] [--limit N]` | Merged records after the cursor; returns `next_cursor` and `may_have_more` |
+| `run gaps RUN_ID` / `run export RUN_ID` | Redaction gaps; redacted export |
+| `cycle reports CYCLE_ID` | Reports of one task cycle |
+| `report append [FILE\|-]` | Append one envelope or an array; per-item acks, `details.failed_index` on error |
+| `hook --harness H [--event --session-id --report-id]` | Hook entry point (payload on stdin) |
+| `control request RUN_ID --action --actor [--reason --target-revision --request-id]` | Store a request for the run owner; returns `state: "requested"` |
+| `control pending (--session-id \| --run-id)` | Unresolved requests |
+| `control report REQUEST_ID --session-id --phase [--outcome --detail]` | Owner reports `acknowledged`, `declined` or `outcome_observed` |
+| `policy get` / `policy set [FILE\|-]` | Capture policy |
+| `prune [--now RFC3339]` / `prune history` | Retention prune and its record |
+
+**Run context.** The first report of a run pins owner (harness + session id),
+workflow id/revision and mode; later reports that differ are rejected inside the
+append transaction. `run open` appends a `recording.opened` activity report.
+
+**Hook handler.** Reads the harness payload, uses its `session_id` and
+`hook_event_name`, appends a `hook`-tier `hook.<event>` activity to the session's
+most recently active run, records `delivered` once per pending request (source
+`hook`) and returns all pending requests for the session. Without a recorded
+run it returns `recorded: false` (exit 0) and stores nothing. It never decides
+to block; the ADAPT-901 capture profile maps its output to harness responses.
+
+**Cursors.** `LEGACY:REPORT` holds the last-seen legacy and report sequences
+(`0:0` = start). Re-reading with the returned `next_cursor` after reconnecting
+yields only newer records, without gaps or duplicates.
+
+**Control requests.** Creating a request appends no report and runs nothing.
+Delivery is recorded only by the hook handler; acknowledgment and outcome only
+by the owner session (`assistant_report` tier). No command starts, resumes or
+replaces an agent.

@@ -157,6 +157,11 @@ crates/
       sqlite/            # Db open (WAL + busy timeout) and migrations
   simulation/
     src/
+  cli/                   # `pigeoncoop` headless CLI + hook handler (FOUND-901, DEC-021)
+    src/
+      lib.rs             # Commands, output envelope, error codes
+      main.rs            # Binary entry: stdout JSON, stderr diagnostics
+    tests/cli.rs         # Drives the real binary with redirected stdio
 
 schemas/
   workflow.schema.json
@@ -222,6 +227,12 @@ transport-independent recording/inspection service shared by future CLI, MCP,
 hook and viewer processes (DEC-019); it has no Tauri or executor dependency.
 `redaction.rs` holds the per-project capture policy and the redaction pass that
 `Recorder` applies before every append and export (DEC-020).
+
+### `crates/cli`
+Package `pigeoncoop-cli`, binary `pigeoncoop`: headless access to the shared
+`Recorder` and workflow validator for skills, hooks and CI (DEC-021). Depends
+only on the shared crates (no Tauri/WebKit/display). Contract in
+[`INTEGRATION_CONTRACT.md`](INTEGRATION_CONTRACT.md) §12.
 
 ### `crates/simulation`
 Currently a placeholder. DEC-014 changes its target to isolated mock routing,
