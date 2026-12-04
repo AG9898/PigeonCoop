@@ -2,8 +2,17 @@
 name = "simulation"
 version = "0.1.0"
 edition = "2021"
+description = "Isolated mock-only workflow and task-loop simulation (ENGINE-900, DEC-022)"
 
-# Deferred to v1.1 — reserved for latency/cost/risk modeling
+# Isolation contract: this crate must never depend on `runtime-adapters` or any
+# process/network/PTY crate. `tests/isolation.rs` enforces it.
 [dependencies]
 serde = { workspace = true }
+serde_json = { workspace = true }
+uuid = { workspace = true }
+chrono = { workspace = true }
+thiserror = { workspace = true }
 workflow-model = { path = "../workflow-model" }
+event-model = { path = "../event-model" }
+core-engine = { path = "../core-engine" }
+persistence = { path = "../persistence" }

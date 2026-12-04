@@ -27,6 +27,24 @@ pub enum DbError {
 /// with `SQLITE_BUSY` (DEC-017 multi-process write coordination).
 pub const BUSY_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// Switch to WAL journaling. SQLite can report `SQLITE_BUSY` for the journal
+/// mode change without consulting the busy handler while another process is
+/// opening the same fresh database, so retry within `BUSY_TIMEOUT`.
+fn enable_wal(conn: &Connection) -> Result<(), DbError> {
+    let deadline = std::time::Instant::now() + BUSY_TIMEOUT;
+    loop {
+        match conn.query_row("PRAGMA journal_mode = WAL", [], |r| r.get::<_, String>(0)) {
+            Ok(_) => return Ok(()),
+            Err(rusqlite::Error::SqliteFailure(e, _))
+                if e.code == rusqlite::ErrorCode::DatabaseBusy && std::time::Instant::now() < deadline =>
+            {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            Err(e) => return Err(e.into()),
+        }
+    }
+}
+
 /// Connection wrapper used by all repository modules.
 pub struct Db {
     conn: Connection,
@@ -42,7 +60,7 @@ impl Db {
         let conn = Connection::open(path)?;
         // Busy timeout first so switching to WAL also waits for other writers.
         conn.busy_timeout(BUSY_TIMEOUT)?;
-        conn.query_row("PRAGMA journal_mode = WAL", [], |r| r.get::<_, String>(0))?;
+        enable_wal(&conn)?;
         conn.execute_batch("PRAGMA synchronous = NORMAL;")?;
         let mut db = Db { conn };
         db.run_migrations()?;

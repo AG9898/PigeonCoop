@@ -385,3 +385,6 @@ The user accepted pinned PixiJS 8.22 with Canvas selected explicitly, HTML/React
 
 ### 2026-12-04 — Stray Windows-invalid filename removed; native Windows checks move to a second machine
 The tracked root file `, t.status, ` (trailing space) blocked every Windows checkout and pull; it was empty and was removed in `53fe3ea`, so Windows clones no longer need a sparse-checkout workaround. Rust build outputs still fail with OS error 5 on the primary Windows machine, so DEC-017 moves native Windows verification to a separate Windows machine; do not change security controls to work around it. Rust implementation work for the new queue runs in WSL/Linux.
+
+### 2026-12-04 — Concurrent `Db::open` needs a busy retry around the WAL switch
+`PRAGMA journal_mode = WAL` can return `SQLITE_BUSY` immediately (no busy handler) when several processes open the same fresh database, which made the FOUND-900 contention test fail intermittently. `Db::open` now retries that pragma within `BUSY_TIMEOUT`. Keep the retry if the open path changes.

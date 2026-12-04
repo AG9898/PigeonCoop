@@ -162,6 +162,15 @@ project writes. Application-owned simulation storage is allowed and separate
 from real run history. A mock approval is never a real human approval. Do not
 automatically convert a simulation into a real run.
 
+Implemented (ENGINE-900, DEC-022): `simulation::simulate_workflow` and
+`simulate_task_loop` take explicit `MockScript`/`TaskLoopSpec` input plus a
+`SimulationContext` (simulation run id, requesting owner, logical clock).
+`SimulationStore` claims a dedicated database (`pigeoncoop.store_kind =
+simulation`, refused if it holds real runs), records traces as
+`mode: simulation` activity reports and replays them read-only. Unscripted
+review gates stop the simulation rather than approving. No CLI/MCP command
+exposes simulation yet.
+
 ## 9. Platforms and optional clients
 
 Native Windows and Linux are v1 requirements. Headless skill/CLI/MCP use cannot

@@ -1177,6 +1177,70 @@ origin `mcp`. ADAPT-901 wraps `pigeoncoop hook` per harness and maps pending
 requests to block decisions. Workflow registration/import into SQLite is not a
 CLI command yet; `workflow validate` checks a definition file only.
 
+## DEC-022 — Isolated mock simulation driver and store (ENGINE-900)
+
+**Date:** 2026-12-04
+
+**Status:** accepted; implemented in `crates/simulation`. CLI/MCP commands that
+expose it are not added yet.
+
+**Context:** DEC-014 lets Rust drive explicit mock steps for routing, review,
+retry and bound tests, provided the driver has no path to real executors or
+project writes, uses isolated storage and never turns mock decisions into real
+approvals or predictions. The existing `ExecutionDriver` dispatches through an
+injected `NodeExecutor`, schedules from a `HashMap` (non-deterministic order for
+parallel branches), cannot re-dispatch retry-scheduled nodes and reads the wall
+clock for `max_runtime_ms`.
+
+**Decision:**
+
+1. **Shared semantics, own loop.** `simulate_workflow` reuses
+   `WorkflowValidator`, `RunCoordinator` (run/node state machines, events,
+   `max_steps` and review handling), `handle_review_decision` and `apply_routing`
+   (made `pub` in `core_engine::execution`). Its loop dispatches one node per
+   step by position in `WorkflowDefinition::nodes` and re-dispatches
+   retry-scheduled nodes. `max_runtime_ms` is not simulated (logical time).
+2. **Explicit outcomes.** A `MockScript` lists per-node outcomes
+   (`succeed{output?}`, `fail`, and review-only `approve`/`reject`/`retry`).
+   Unscripted nodes succeed; an unscripted review gate stops the simulation
+   (`awaiting_mock_review`) instead of auto-approving.
+3. **Task bounds.** `simulate_task_loop` mocks the ralphloop: first startable
+   task in board order per cycle, explicit non-zero `max_tasks`/`max_iterations`
+   required, stop on bound, no startable task, failure, blocked, no progress or
+   malformed summary. Its trace uses `simulation.loop.started`,
+   `simulation.task_cycle.started|finished` and `simulation.loop.stopped`
+   activity types with no `task_cycle` worktree reference (none exists).
+4. **Determinism.** Callers pass a `SimulationContext` (simulation run id,
+   requesting owner, logical clock origin). Traces drop coordinator event ids and
+   wall-clock timestamps; report ids are `sim:<run_id>:<nnnnnn>` and
+   `produced_at = origin + n ms`, so re-recording is an idempotent duplicate.
+5. **Isolated store.** `SimulationStore::open` marks a database with setting
+   `pigeoncoop.store_kind = "simulation"` and refuses databases with real runs
+   or another marker. It records traces through the shared `Recorder` as
+   `mode: simulation`, `source: assistant_report` activity reports and replays
+   them read-only. No control request is ever created; mode pinning (DEC-021)
+   stops a simulated run from continuing as a real run.
+6. **Isolation enforcement.** The crate has no `runtime-adapters`, tokio,
+   process, network or filesystem dependency; tests check manifests and sources
+   and run harmful node commands against a temporary repository and a loopback
+   probe, asserting no change and no connection.
+
+**Alternatives considered:** a mock `NodeExecutor` in the existing
+`ExecutionDriver` (rejected: nondeterministic order, no retry re-dispatch,
+wall-clock guardrail, async runtime); a separate `simulations` table in the
+project database (rejected: storage separation is clearer as a distinct
+database and needs no migration); `task_cycle` refs with placeholder worktrees
+for mocked cycles (rejected: would imply a real branch/commit).
+
+**Tradeoffs:** Scheduling is serial, so parallel-branch interleavings are not
+explored. The project-side `Recorder` still accepts `simulation` reports
+(DEC-018); separation relies on callers using `SimulationStore`. Simulated
+traces carry engine payload vocabulary only, with mode as the marker.
+
+**Follow-up implications:** CLI/MCP simulation commands and the default
+application-owned simulation database path belong with FOUND-902/TEST-900.
+Viewers label stored simulation runs from `RunContext.mode`.
+
 ## Open implementation details
 
 The accepted product direction is settled. Exact wire names, versioned payloads,

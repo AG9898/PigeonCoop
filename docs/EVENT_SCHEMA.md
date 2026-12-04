@@ -747,7 +747,14 @@ Acknowledgment is not proof of effect; an unanswered request stays pending.
 ### 7.4 Real, simulation and replay
 
 - `real`: activity of an assistant-owned run against a real workspace.
-- `simulation`: mock-driver output, stored as assertions only.
+- `simulation`: mock-driver output, stored as assertions only. Workflow
+  simulations use the engine event types as `activity` bodies; mocked task loops
+  use `simulation.loop.started` (`max_tasks`, `max_iterations`),
+  `simulation.task_cycle.started` (`iteration`, `task_id`),
+  `simulation.task_cycle.finished` (`iteration`, `task_id`, `outcome`) and
+  `simulation.loop.stopped` (`iterations`, `tasks_done`, `stop`) without a
+  `task_cycle` reference (DEC-022). Example:
+  `{"event_type":"simulation.task_cycle.finished","payload":{"iteration":2,"task_id":"B","outcome":"no_progress"}}`.
 - Replay is `ViewMode::Replay`, a read-only projection over stored records; it is
   never written to a record. `ViewMode::Live` follows new appends.
 

@@ -424,7 +424,10 @@ impl NodeExecutor for StubNodeExecutor {
 ///
 /// Returns `true` if at least one edge was active (run should continue),
 /// `false` if no edge matched (caller should fail the run).
-fn apply_routing<L: EventLog>(
+///
+/// Public so the mock-only simulation driver (`crates/simulation`, ENGINE-900)
+/// shares routing semantics and routing events with real execution.
+pub fn apply_routing<L: EventLog>(
     coordinator: &mut RunCoordinator<L>,
     workflow: &WorkflowDefinition,
     source_node_id: Uuid,

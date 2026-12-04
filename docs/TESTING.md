@@ -5,7 +5,9 @@
 The current Agent Arcade implementation is a Tauri desktop application. The
 existing layers/runbooks below remain migration regression coverage. The accepted
 PigeonCoop direction (DEC-014) adds assistant-owned reporting, CLI/MCP, optional
-terminal/desktop clients, and mock simulation; those paths are not yet implemented.
+terminal/desktop clients, and mock simulation. Recording (FOUND-900/903), the
+headless CLI (FOUND-901) and mock simulation (ENGINE-900) are implemented; the
+other target paths are not yet.
 
 ## Target verification matrix (DEC-014)
 
@@ -58,6 +60,17 @@ coverage. Test simulator isolation by failing any attempted real-executor call
 and asserting no selected-repository changes, not merely by checking UI labels.
 Add an opt-in real-harness smoke path per supported OS/capability; do not infer
 support from an old provider registry or historical desktop E2E result.
+
+Mock simulation (`cargo test -p simulation`, ENGINE-900): `tests/fixtures.rs`
+runs success, failure, review approve/reject/unscripted, node retry, review
+retry, expression routing, `max_steps` limit and task-loop bound fixtures twice,
+records them in an isolated simulation store, and asserts replay reproduces the
+trace and final run/node state and that re-recording is an idempotent
+duplicate. `tests/isolation.rs` scans manifests and sources for executor,
+process, network and filesystem paths, runs node commands that would write
+marker files into a temporary repository and call a loopback probe (asserting
+an unchanged repository and no connection), and checks the store refuses real
+history and a simulated run cannot continue as a real run.
 
 Existing check commands below remain current. New CLI/MCP/TUI build/test commands
 must be documented when their targets exist; none are introduced by this pass.
@@ -683,8 +696,6 @@ suite. Screenshots are inspection artifacts and do not replace behavioral tests.
 
 ## 9. What is not tested here
 
-- **Simulation crate** — currently a placeholder; mock simulation is required by
-  the DEC-014 target and needs new coverage before release
 - **Plugin adapters** — out of scope for v1
 - **Cloud/sync behavior** — out of scope for v1
 - **Automated pixel-diff regression** — manual headed screenshot inspection is the

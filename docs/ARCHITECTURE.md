@@ -120,6 +120,11 @@ Simulation uses explicit mock outcomes for routes, reviews, retries, and limits.
 It may write isolated application-owned simulation data, but cannot invoke real
 agents, shells, network tools, or write to the selected repository. Replay only
 reads recorded history. Modes must be explicit and separate in storage and UI.
+Implemented (ENGINE-900, DEC-022): `crates/simulation` drives scripted outcomes
+through the engine validator, coordinator, review handling and `apply_routing`
+with deterministic serial scheduling, mocks bounded task loops, and stores
+traces as `mode: simulation` reports in a database marked as a simulation store
+via the shared `Recorder`. It has no executor, process, network or file access.
 
 ### Platforms, packaging, and migration
 
@@ -680,7 +685,7 @@ agent-arcade/
     core-engine/           # state machines, scheduler, run coordinator
     runtime-adapters/      # CLI/tool adapters
     persistence/           # SQLite access layer
-    simulation/            # later, cost/latency simulation
+    simulation/            # isolated mock simulation (ENGINE-900)
   docs/
     architecture/
     decisions/

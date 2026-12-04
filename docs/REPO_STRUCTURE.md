@@ -235,9 +235,13 @@ only on the shared crates (no Tauri/WebKit/display). Contract in
 [`INTEGRATION_CONTRACT.md`](INTEGRATION_CONTRACT.md) §12.
 
 ### `crates/simulation`
-Currently a placeholder. DEC-014 changes its target to isolated mock routing,
-review, retry, and bounded-cycle simulation. Predictive latency/cost/risk modeling
-is not a v1 requirement. No simulator is implemented yet.
+Isolated mock simulation (ENGINE-900, DEC-022): `workflow.rs` (scripted
+routing/review/retry/limit driver over core-engine), `task_loop.rs` (bounded
+task-loop mock), `trace.rs` (deterministic trace and projection), `store.rs`
+(simulation-only database marker, record and read-only replay through the
+shared `Recorder`). No executor, process, network or filesystem dependency;
+`tests/isolation.rs` enforces it. Predictive latency/cost/risk modeling is not
+a v1 requirement.
 
 ### `tests/e2e`
 End-to-end tests using `tauri-driver` + WebdriverIO against a real compiled Tauri build. See [`docs/TESTING.md`](TESTING.md) for setup and usage.

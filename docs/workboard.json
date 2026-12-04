@@ -1,7 +1,7 @@
 {
   "project": {
     "name": "PigeonCoop",
-    "updated_at": "2026-12-04T23:59:30Z",
+    "updated_at": "2026-12-04T23:59:45Z",
     "source_docs": [
       "docs/README.md",
       "docs/PRD.md",
@@ -3610,14 +3610,15 @@
         "docs/TESTING.md"
       ],
       "estimate": "M",
-      "status": "todo",
+      "status": "done",
       "priority": "medium",
       "type": "implementation",
       "summary": "Implement isolated mock workflow simulation",
       "blocked_by": [],
       "notes": [
         "Inserted 2026-12-04 from docs/implementation-tasks.draft.json and revised for DEC-017.",
-        "Paths for new package/client surfaces are planned; confirm concrete locations during implementation."
+        "Paths for new package/client surfaces are planned; confirm concrete locations during implementation.",
+        "Done 2026-12-04 (DEC-022): crates/simulation driver, task-loop mock, isolated store and replay; CLI/MCP exposure not added."
       ],
       "commands": [
         "cargo test --workspace --exclude agent-arcade"
