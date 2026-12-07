@@ -782,3 +782,16 @@ recommended library/backend path. `image-conformance.mjs` distinguishes passing
 Pixi Canvas configurations from the observed failing Pixi WebGL/WebKit setup.
 Prefer versioned package/API inspection over the stale Canvas-coming-soon text
 in the general Pixi web guide; the result changes the package recommendation.
+
+### UX-900 concept review
+
+Use the [Cedar Index studies](../assets/concepts/ux-900/README.md) as a visual
+reference for the next viewer tests. Check the reported handoff, Check failure,
+unknown owner contact, review, replay and mock status in both clients. Verify
+that signs remain readable with 48 px logical characters and that a glyph-free
+80×24 output view retains the session, action and capture labels.
+
+The design pass checks PNG alpha, visible scene-scale cues and the terminal
+frame dimensions. UI-RUN-902 validates registered frame alignment, replay seeks
+and interruption in motion. Separate native Windows and Linux tests verify
+real input and display behavior during client implementation.

@@ -35,7 +35,8 @@ DEC-015 requires a new pixel-character workspace/asset family. Current command-
 deck RPG art, public sprites/backdrops, and procedural city/pigeon renderers in
 the actual tree are retired design inputs. They remain only for the legacy app;
 remove deployed art/imports during replacement rather than repurpose them as
-new-UI fallbacks. New asset locations are established by the design task.
+new-UI fallbacks. UX-900 studies and separate composable concept PNGs live under
+`assets/concepts/ux-900/`. UI-RUN-902 owns the registered test atlas.
 
 New planning docs: INTEGRATION_CONTRACT.md defines the target responsibilities;
 implementation-tasks.draft.json is the historical pre-DEC-017 draft; its revised
@@ -176,6 +177,17 @@ schemas/
   validate-examples.sh              # ajv check of all examples
 
 assets/
+  concepts/
+    pigeoncoop-character-v2-draft.png  # Retained V2 character direction
+    ux-900-draft/    # Historical Cedar Index review draft
+    ux-900/
+      README.md      # Study links, prompts, generation sources and review findings
+      characters/   # Separate sessions and paper-handoff pose concept
+      stations/     # Individually composable phase desks
+      props/        # Plant, tree and rocks
+      tiles/        # Square ground tile studies
+      compositions/ # Desktop studies and scene-scale comparison
+      terminal/     # Cedar Index 80×24 terminal studies
   generated/
     command-deck/          # Retained source-quality generated art and prompt manifest (DEC-013)
   character-sprites/

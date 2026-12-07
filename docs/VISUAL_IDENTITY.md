@@ -1,6 +1,6 @@
 # Visual Identity Guide
 
-**Accepted target, 2026-10-27 (DEC-014, refined by DEC-015). Implementation pending.**
+**Accepted target (DEC-014, DEC-015, DEC-024). Implementation pending.**
 
 ## 1. Identity
 
@@ -35,23 +35,23 @@ readable controls, or recorded state.
 - More characters do not grant permission to spawn workers or change the
   template's one-worker-per-cycle execution contract.
 
-Character species, room/board composition, sprite dimensions, and palette belong
-to the fresh design pass. The name does not require reusing existing pigeon art.
-No new assets or application redesign have shipped yet.
+Use the original V2 human worker silhouette with tousled chestnut hair, rolled
+teal sleeves and a tan satchel. The Cedar Index owner has a high dark bun with
+amber tie, green vest and cream sleeves. The second worker uses short curls and
+ochre workwear. A session ID and role carry identity even if multiple sessions
+reuse the same silhouette. The
+[retained V2 concept](../assets/concepts/pigeoncoop-character-v2-draft.png)
+and [UX-900 asset manifest](../assets/concepts/ux-900/README.md) document lineage.
 
-The user prefers the second generated character study (V2). Its
-[retained concept](../assets/concepts/pigeoncoop-character-v2-draft.png) is the
-character direction for further studies, not an animation-ready atlas. See
-[VISUAL_PROTOTYPE_PLAN.md](VISUAL_PROTOTYPE_PLAN.md) for the proposed asset pipeline
-and first scene test. Renderer/library recommendations there are not yet decisions.
-
-The visual reference is the compact, warm, living-world pixel language and
-elevated three-quarter top-down framing of
-[Sunnyside World](https://danieldiggle.itch.io/sunnyside). Prefer square-aligned
-orthographic terrain/stations with visible tops and fronts, not diagonal diamond
-isometric tiles. Character studies and proposed idle frames are drafts; pixel
-alignment, transparency, frame anchors, and animation timing require validation
-before deployment.
+Use elevated three-quarter top-down framing with square-aligned terrain and
+horizontal furniture fronts. Follow the [first UX-900 draft](../assets/concepts/ux-900-draft/interaction-clip-keyposes.png)
+for compact proportions, fine stepped outlines and layered hair and clothing
+shading. The user's 2026-12-07 review favored this level of detail over the
+strict low-resolution study. Start with 48 px logical character height on
+16 px tiles and use 64 px for a focused pair when gestures need more room.
+Use nearest-neighbor sampling at integer zoom and position art on whole pixels.
+Keep scenery simple with oatmeal paving, muted sage greens and timber. Preserve
+transparent silhouettes and sort depth by the ground anchor.
 
 Production assets target sprite-sheet/atlas playback: idle, walking and
 interaction clips with consistent frame bounds, foot anchors, facing, timing and
@@ -86,6 +86,19 @@ Use text labels plus consistent status accents across desktop and terminal:
 | Pending control request | pending label, distinct from acknowledgment/outcome |
 | Simulation / replay | persistent explicit mode label |
 
+The scene marker reinforces the text label. Mode markers stay visible alongside
+state or coverage cues, since replay and simulation can show their own failures.
+
+| Situation | Desktop text | Scene cue | Terminal text |
+|---|---|---|---|
+| Running, reported handoff | `REAL` · `Running · Handoff reported` | Worker carries paper toward facing receiver. | `[REAL]` · `Running` · `Handoff reported to S-01` |
+| Review waiting | `Review waiting` · `Review requested` | Hold the sheet at Review with an amber pause marker. | `[REAL]` · `Waiting` · `Human review requested` · `Pending decision` |
+| Recorded check failure | `Failure` · `Check failed` plus exit code | Worker stands stopped at Check with a red exclamation plate. | `[REAL]` · `Failed` · `FAIL (exit 101)` |
+| Stale owner contact | `Stale contact` · `S-01 contact unknown` · `Last recorded: Running` | Grey owner and question marker at last recorded position. | `[REAL]` · `Owner contact unknown` · `Last recorded: Running` · `Current outcome unknown` |
+| Replay | `REPLAY` · `14:04 Patch` · `Before handoff` | Historical placement with blue rewind marker and in-scene time plate. | `[REPLAY]` · `Snapshot at Patch` · `Read-only` |
+| Simulation | `SIMULATION` · `Mock outcome` | Mock plate, violet dashed scene frame and fixture markers on actors. | `[SIMULATION]` · `Mock events` · `MOCK PASS` |
+| Reduced motion / missing art | Keep mode and state labels, plus fallback reason when relevant. | Instant pose or neutral token with session ID and role. | Keep mode/state and role text. Use static glyphs, ASCII or text only. |
+
 Do not invent percentages, confidence, token totals, or health bars where the
 source has not supplied measurable data. Animation may indicate an active
 recorded operation; it cannot prove liveness after contact is lost.
@@ -100,9 +113,9 @@ webview. Pixel styling does not require a game engine or new desktop renderer.
 
 Use restrained surfaces, readable contrast, compact but comfortable density,
 stable selection, familiar controls, clear typography, and limited motion.
-Paths, IDs, commands, and code use a legible monospace face; ordinary navigation
-uses a readable interface font. Existing bundled fonts may be reused without
-preserving the fantasy product mark.
+Use Inter or system sans for navigation, headings and labels, and IBM Plex Mono
+or system monospace for paths, IDs, commands and output. Keep readable text and
+focus rings in the UI layer, with status labels and markers above scene pixels.
 
 Support keyboard focus and non-color state cues. Avoid ornamental borders,
 large atmospheric artwork, or a required full-screen canvas obscuring work.
@@ -111,10 +124,12 @@ design pass; this document does not imply a new theme has shipped.
 
 ## 5. Terminal direction
 
-Translate identities and stations into small cell-based portraits, block/ASCII
-characters, status markers, and task lists. Desktop sprites need not render
-literally in terminal cells. Provide plain ASCII/text fallback when block glyphs,
-color, or width support is limited. Preserve identity and selection in fallback.
+The 80×24 workspace shows an optional single character-glyph row when space
+allows, and gives those rows to evidence in command focus or tighter layouts.
+Offer `g` to hide/show the row. Plain ASCII tokens like `[w] W-02` and text
+such as `S-01 Owner` preserve identity alongside status and action. See
+[Design Specification](DESIGN_SPEC.md#5-simplified-terminal-workspace) for
+keyboard and responsive behavior.
 
 Use layouts that remain legible in native Windows and Linux terminals. Provide
 text labels, keyboard hints, truncation/wrapping rules for long paths, and
@@ -133,9 +148,14 @@ not replacement-UI fallbacks. Files remain solely to keep the current app workin
 until replacement. Remove active imports/deployed legacy art during migration;
 handle source/archive cleanup explicitly. This doc pass deletes no assets.
 
-Create a fresh coherent pixel asset family after desktop and terminal design
-studies establish shared shapes, identities, and reduced-detail fallbacks.
-Asset tooling and raster versus code-native generation are not fixed here.
+The built-in ImageGen cutouts in `assets/concepts/ux-900/` separate actors,
+desks, plants, tree, rocks and tiles. Compositions position and scale each
+independently. Desks can be omitted, swapped or repositioned with the
+selected phase while selection and evidence remain stable. If poses are
+unavailable, use instant placement with static art. If art is missing, use
+neutral labeled tokens, and if the scene is unavailable, expose the same
+selected session, action and state as text alongside the evidence.
+UI-RUN-902 owns authored frame registration and the test atlas.
 
 Check desktop and terminal layouts using real project names, long paths, dense
 task lists, failed checks, lost owner contact, and missing artifacts. Record

@@ -1292,6 +1292,55 @@ table entry.
 `pigeoncoop mcp`; new CLI commands become MCP tools by adding a `TOOLS` entry;
 moving to a newer MCP revision updates `MCP_PROTOCOL_VERSION` and §13.
 
+## DEC-024 — Cedar Index workspace studies (UX-900, 2026-12-07)
+
+**Context**
+
+The user explicitly moved UX-900 ahead of ADAPT-900, overriding DEC-017's
+sequencing for this design task. They retained the V2 character and reviewed
+the courtyard direction, the evidence panes and the paper handoff. Failure
+and stale contact needed different cues inside the scene itself.
+
+**Decision**
+
+Use a square-aligned courtyard and readable controls built around recorded
+evidence. Store character, station, scenery and ground tile studies as separate
+alpha PNGs, and compose only the stations relevant to the selection. Give
+single-task layouts more inspector width and expand the courtyard for additional
+session positions. Default to the paper handoff as a presentation of a reported
+action. Use distinct scene cues for check failure, unknown owner contact, review
+waiting, replay and simulation, with persistent labels across clients.
+
+Follow the [first UX-900 draft](../assets/concepts/ux-900-draft/interaction-clip-keyposes.png)
+for compact proportions, fine stepped outlines and layered shading, per the
+user's 2026-12-07 preference. Start with 48 px logical characters on 16 px tiles
+at integer zoom, using 64 px for close pair framing when gestures need more room.
+At 80×24, show
+one optional terminal glyph row in overview when space allows. Hide it in
+command focus or on demand with `g` and retain explicit identity/action text.
+
+**Alternatives and tradeoffs**
+
+A permanent four-desk map was easy to memorize but gave inactive stations the
+same emphasis as active work. Independent assets and dynamic layouts preserve
+space for evidence and active sessions, with a cost in composition and attention
+to stable positions. The strict 32 px low-resolution study gave paths and
+labels more room, but simplified the original shading and silhouettes too far
+for the user. At the same 2× zoom, 48 px preserves more of the draft detail
+in the ordinary courtyard. A 64 px close-up makes the paper and gestures more
+legible at the cost of scene space. Always-on terminal glyphs would reserve
+height even during output inspection. Text alone would remove the compact
+overview identity.
+
+**Follow-up**
+
+[UX-900 studies](../assets/concepts/ux-900/README.md) are the design reference.
+UI-RUN-902 authors and registers the test atlas, checks walking contact and
+handoff offsets in motion, and tests interruption, seek and fallback behavior.
+Native Windows and Linux viewer verification remain implementation work.
+Assistant execution, persisted run state and DEC-016's scoped renderer baseline
+continue under their existing contracts.
+
 ## Open implementation details
 
 The accepted product direction is settled. Exact wire names, versioned payloads,

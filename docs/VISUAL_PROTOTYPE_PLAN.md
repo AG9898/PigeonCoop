@@ -9,6 +9,14 @@ registered animation assets. The concept is retained at
 with its [generation prompts](../assets/concepts/pigeoncoop-character-v2-draft.prompts.md).
 It is a visual reference, not a production sprite sheet or deployed UI asset.
 
+The 2026-12-07 review favored the [first UX-900 draft](../assets/concepts/ux-900-draft/interaction-clip-keyposes.png)
+for finer outlines, layered shading and compact character proportions over the
+strict low-resolution study. The [revised UX-900 studies](../assets/concepts/ux-900/README.md)
+compare scales at the same zoom and recommend 48 px logical height on 16 px
+tiles, with 64 px for gesture-focused pair framing (DEC-024). Use their independent
+props, state cues and [clip registration proposal](DESIGN_SPEC.md#sprite-playback-and-rust-visual-runtime)
+as design references. UI-RUN-902 authors the registered test atlas.
+
 ## 1. First experiment
 
 Build one small inhabited clearing/workspace, with two characters, a short walk
@@ -26,13 +34,12 @@ scale and interactions make project work more understandable and alive.
 
 ## 2. Asset authoring pipeline
 
-1. Use V2 as the visual anchor for new character/environment studies. Imagegen
-   helps explore silhouettes, props, palette and key poses; do not independently
-   generate dozens of supposedly identical animation frames.
-2. Choose native pixel scale before producing a library. Compare character
-   heights around 32 and 48 logical pixels in a small 16-pixel tile scene; use
-   nearest-neighbor integer enlargement and judge actual readability. These are
-   candidate scales, not a locked production specification.
+1. Use the first UX-900 draft as the fidelity reference for V2 and the other
+   Cedar Index characters. Use ImageGen to explore silhouettes, props, palette
+   and key poses. Derive animation frames from an authored base character.
+2. Begin the playback experiment at 48 px logical height. Check the
+   authored gestures at scene scale with nearest-neighbor integer enlargement
+   and compare the 64 px close framing if the paper contact needs more room.
 3. Establish one clean base character in a pixel editor such as Aseprite. Match
    V2's identity while cleaning alpha, pixel clusters, palette, foot anchor and
    silhouette. Keep layered editable source and derive variants from that base.

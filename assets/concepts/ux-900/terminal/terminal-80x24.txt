@@ -1,0 +1,207 @@
+Running
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ PigeonCoop / Cedar Index   Workflow r12   [REAL]                             │
+│ Owner: S-01 Claude Code session   Capture: Hooks active                      │
+├─────────────────────────────┬────────────────────────────────────────────────┤
+│                             │                                                │
+│ Tasks / dependencies        │ W-02 Worker | IDX-102 Update index             │
+│ IDX-101 Plan index [Done]   │ Running | Handoff reported to S-01             │
+│ > IDX-102 Update index      │ Changed file: src/index.rs                     │
+│   [Running] Needs IDX-101   │ Captured check: cargo test index               │
+│ IDX-103 Review index        │ Result: PASS (exit 0)                          │
+│   [Queued] Needs IDX-102    │                                                │
+│                             │ Command excerpt                                │
+│ [W] Work                    │ $ cargo test index                             │
+│                             │                                                │
+│ ▄█▄ W-02    ▄▓▄ S-01        │ Prompt excerpt                                 │
+│ Paper handoff reported      │ Update the index cache.                        │
+│                             │ S-01 Owner | W-02 Worker                       │
+├─────────────────────────────┴────────────────────────────────────────────────┤
+│ Following live | Event 04 / 04                                               │
+│ 14:02 Start > 14:04 Patch > 14:06 Check > [14:07 Handoff]                    │
+│ Reported action | W-02 to S-01                                               │
+├──────────────────────────────────────────────────────────────────────────────┤
+│ j/k Select  Tab Pane  Enter Details  h/l Seek  F Follow  g Glyphs  ? Help    │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+Review waiting
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ PigeonCoop / Cedar Index   Workflow r12   [REAL]                             │
+│ Owner: S-01 Claude Code session   Capture: Hooks active                      │
+├─────────────────────────────┬────────────────────────────────────────────────┤
+│                             │                                                │
+│ Tasks / dependencies        │ W-02 Worker | IDX-102 Update index             │
+│ IDX-101 Plan index [Done]   │ Human review requested | Gate R-01             │
+│ > IDX-102 Update index      │ Changed file: src/index.rs                     │
+│   [Waiting] Needs IDX-101   │ Captured check: cargo test index               │
+│ IDX-103 Review index        │ Result: PASS (exit 0)                          │
+│   [Queued] Needs IDX-102    │                                                │
+│                             │ Command excerpt                                │
+│ [R] Review                  │ $ cargo test index                             │
+│                             │                                                │
+│ ▄█▄ W-02 || ▄▓▄ S-01        │ Prompt excerpt                                 │
+│ Pending decision            │ Update the index cache.                        │
+│                             │ S-01 Owner | W-02 Worker                       │
+├─────────────────────────────┴────────────────────────────────────────────────┤
+│ Pending decision | Review src/index.rs at Patch event 02                     │
+│ 14:02 Start > 14:04 Patch > 14:06 Check > [14:08 Review requested]           │
+│ Delivery and decision shown separately                                       │
+├──────────────────────────────────────────────────────────────────────────────┤
+│ j/k Select  Tab Pane  Enter Details  h/l Seek  F Follow  g Glyphs  ? Help    │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+Failure
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ PigeonCoop / Cedar Index   Workflow r12   [REAL]                             │
+│ Owner: S-01 Claude Code session   Capture: Hooks active                      │
+├─────────────────────────────┬────────────────────────────────────────────────┤
+│                             │                                                │
+│ Tasks / dependencies        │ W-02 Worker | IDX-102 Update index             │
+│ IDX-101 Plan index [Done]   │ Failed | Check failed                          │
+│ > IDX-102 Update index      │ Changed file: src/index.rs                     │
+│   [Failed] Needs IDX-101    │ Captured check: cargo test index               │
+│ IDX-103 Review index        │ Result: FAIL (exit 101)                        │
+│   [Queued] Needs IDX-102    │                                                │
+│                             │ Command excerpt                                │
+│ [C] Check                   │ $ cargo test index                             │
+│                             │                                                │
+│ ▄█▄ W-02 X  ▄▓▄ S-01        │ Prompt excerpt                                 │
+│ Worker stopped              │ Update the index cache.                        │
+│                             │ S-01 Owner | W-02 Worker                       │
+├─────────────────────────────┴────────────────────────────────────────────────┤
+│ Recorded failure | Check returned exit 101                                   │
+│ 14:02 Start > 14:04 Patch > [14:06 Check failed]                             │
+│ Handoff absent from this trace                                               │
+├──────────────────────────────────────────────────────────────────────────────┤
+│ j/k Select  Tab Pane  Enter Details  h/l Seek  F Follow  g Glyphs  ? Help    │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+Stale contact
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ PigeonCoop / Cedar Index   Workflow r12   [REAL]                             │
+│ Owner: S-01 Claude Code session   Capture: Owner contact unknown             │
+├─────────────────────────────┬────────────────────────────────────────────────┤
+│                             │                                                │
+│ Tasks / dependencies        │ W-02 Worker | IDX-102 Update index             │
+│ IDX-101 Plan index [Done]   │ Last recorded: Running                         │
+│ > IDX-102 Update index      │ Changed file: src/index.rs                     │
+│   [Running*] Needs IDX-101  │ Captured check: cargo test index               │
+│ IDX-103 Review index        │ Result: PASS (exit 0)                          │
+│   [Queued] Needs IDX-102    │                                                │
+│                             │ Command excerpt                                │
+│ [W] Work                    │ $ cargo test index                             │
+│                             │                                                │
+│ ▄█▄ W-02    ▄░▄ S-01 ?      │ Prompt excerpt                                 │
+│ Last recorded positions     │ Update the index cache.                        │
+│                             │ S-01 Owner | W-02 Worker                       │
+├─────────────────────────────┴────────────────────────────────────────────────┤
+│ Coverage gap after 14:07                                                     │
+│ 14:02 Start > 14:04 Patch > 14:06 Check > [14:07 Handoff]                    │
+│ Current outcome unknown                                                      │
+├──────────────────────────────────────────────────────────────────────────────┤
+│ j/k Select  Tab Pane  Enter Details  h/l Seek  F Follow  g Glyphs  ? Help    │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+Replay
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ PigeonCoop / Cedar Index   Workflow r12   [REPLAY]                           │
+│ Owner: S-01 Claude Code session   Capture: Recorded hooks                    │
+├─────────────────────────────┬────────────────────────────────────────────────┤
+│                             │                                                │
+│ Tasks / dependencies        │ W-02 Worker | IDX-102 Update index             │
+│ IDX-101 Plan index [Done]   │ Snapshot at Patch | Before handoff             │
+│ > IDX-102 Update index      │ Changed file: src/index.rs                     │
+│   [Running] Needs IDX-101   │ Planned check: cargo test index                │
+│ IDX-103 Review index        │ Pending at 14:04                               │
+│   [Queued] Needs IDX-102    │                                                │
+│                             │ Planned command                                │
+│ [W] Work                    │ $ cargo test index                             │
+│                             │                                                │
+│ ▄█▄ W-02    ▄▓▄ S-01        │ Prompt excerpt                                 │
+│ Historical pose at 14:04    │ Update the index cache.                        │
+│                             │ S-01 Owner | W-02 Worker                       │
+├─────────────────────────────┴────────────────────────────────────────────────┤
+│ Read-only | Event 02 / 04                                                    │
+│ 14:02 Start > [14:04 Patch]                                                  │
+│ Later events: 14:06 Check > 14:07 Handoff                                    │
+├──────────────────────────────────────────────────────────────────────────────┤
+│ j/k Select  Tab Pane  Enter Details  h/l Seek  F Follow  g Glyphs  ? Help    │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+Simulation
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ PigeonCoop / Cedar Index   Workflow r12   [SIMULATION]                       │
+│ Fixture sessions: S-01 / W-02   Capture: Mock events                         │
+├─────────────────────────────┬────────────────────────────────────────────────┤
+│                             │                                                │
+│ Tasks / dependencies        │ W-02 Worker | IDX-102 Update index             │
+│ IDX-101 Plan index [Done]   │ Mock outcome | Fixture handoff                 │
+│ > IDX-102 Update index      │ Mock file: src/index.rs                        │
+│   [Mock] Needs IDX-101      │ Mock check: cargo test index                   │
+│ IDX-103 Review index        │ Result: MOCK PASS                              │
+│   [Queued] Needs IDX-102    │                                                │
+│                             │ Mock step                                      │
+│ [W] Mock work               │ cargo test index                               │
+│                             │                                                │
+│ ◇ W-02        ◇ S-01        │ Fixture prompt                                 │
+│ Simulated handoff           │ Update the index cache.                        │
+│                             │ S-01 Mock owner | W-02 Mock worker             │
+├─────────────────────────────┴────────────────────────────────────────────────┤
+│ Mock fixture | Event 04 / 04                                                 │
+│ 14:02 Start > 14:04 Patch > 14:06 Check > [14:07 Handoff]                    │
+│ Simulated evidence only                                                      │
+├──────────────────────────────────────────────────────────────────────────────┤
+│ j/k Select  Tab Pane  Enter Details  h/l Seek  F Follow  g Glyphs  ? Help    │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+Reduced motion
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ PigeonCoop / Cedar Index   Workflow r12   [REAL]                             │
+│ Owner: S-01 Claude Code session   Capture: Hooks active                      │
+├─────────────────────────────┬────────────────────────────────────────────────┤
+│                             │                                                │
+│ Tasks / dependencies        │ W-02 Worker | IDX-102 Update index             │
+│ IDX-101 Plan index [Done]   │ Static poses | Handoff reported to S-01        │
+│ > IDX-102 Update index      │ Changed file: src/index.rs                     │
+│   [Running] Needs IDX-101   │ Captured check: cargo test index               │
+│ IDX-103 Review index        │ Result: PASS (exit 0)                          │
+│   [Queued] Needs IDX-102    │                                                │
+│                             │ Command excerpt                                │
+│ [W] Work                    │ $ cargo test index                             │
+│                             │                                                │
+│ ▄█▄ W-02    ▄▓▄ S-01        │ Prompt excerpt                                 │
+│ Reduced motion              │ Update the index cache.                        │
+│                             │ S-01 Owner | W-02 Worker                       │
+├─────────────────────────────┴────────────────────────────────────────────────┤
+│ Following live | Event 04 / 04                                               │
+│ 14:02 Start > 14:04 Patch > 14:06 Check > [14:07 Handoff]                    │
+│ Reported action | W-02 to S-01                                               │
+├──────────────────────────────────────────────────────────────────────────────┤
+│ j/k Select  Tab Pane  Enter Details  h/l Seek  F Follow  g Glyphs  ? Help    │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+Missing art and ASCII-only, focus on command output
++------------------------------------------------------------------------------+
+| PigeonCoop / Cedar Index   Workflow r12   [REAL]                             |
+| Owner: S-01 Claude Code session   Capture: Hooks active                      |
++------------------------------------------------------------------------------+
+| IDX-102 Update index | Needs IDX-101 [Done]                                  |
+| W-02 Worker | S-01 Owner | Running | Handoff reported                        |
+| Changed file: src/index.rs | Captured result: PASS (exit 0)                  |
+| Output | lines 1-5 of 5 | Glyph row hidden (g)                               |
+|                                                                              |
+| $ cargo test index                                                           |
+| running 1 test                                                               |
+| test index::tests::update ... ok                                             |
+| test result: ok. 1 passed                                                    |
+| > Exit 0                                                                     |
+|                                                                              |
+| Prompt: Update the index cache.                                              |
+|                                                                              |
++------------------------------------------------------------------------------+
+| Following live | Event 04 / 04                                               |
+| 14:02 Start > 14:04 Patch > 14:06 Check > [14:07 Handoff]                    |
+| Reported action | W-02 to S-01                                               |
++------------------------------------------------------------------------------+
+| j/k Select  Tab Pane  Enter Details  h/l Seek  F Follow  g Glyphs  ? Help    |
++------------------------------------------------------------------------------+

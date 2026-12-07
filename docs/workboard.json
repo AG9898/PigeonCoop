@@ -1,7 +1,7 @@
 {
   "project": {
     "name": "PigeonCoop",
-    "updated_at": "2026-12-04T21:38:16Z",
+    "updated_at": "2026-12-07T16:44:23Z",
     "source_docs": [
       "docs/README.md",
       "docs/PRD.md",
@@ -3651,18 +3651,18 @@
         "docs/VISUAL_PROTOTYPE_PLAN.md"
       ],
       "estimate": "M",
-      "status": "blocked",
+      "status": "done",
       "priority": "medium",
       "type": "design",
       "summary": "Design a new pixel-character workspace identity and paired desktop/terminal compositions before client implementation.",
-      "blocked_by": [
-        "Asset/imagegen work: wait for image-generation capacity and the core loop (ADAPT-900) before starting (DEC-017 ordering)"
-      ],
+      "blocked_by": [],
       "notes": [
         "Inserted 2026-12-04 from docs/implementation-tasks.draft.json and revised for DEC-017.",
         "Mockup format, character species, palette and asset tooling are resolved in the design pass; existing art is retired.",
         "V2 is the preferred retained character concept. VISUAL_PROTOTYPE_PLAN.md proposes the asset pipeline and candidate experiment; no renderer/library is selected yet.",
-        "Needs image generation for new assets; blocked until that capacity is available and the core loop has landed (DEC-017 ordering)."
+        "Needs image generation for new assets; blocked until that capacity is available and the core loop has landed (DEC-017 ordering).",
+        "2026-12-07: User unblocked for imagegen via Codex ahead of ADAPT-900 (overrides DEC-017 ordering for this task only). Draft study reviewed in assets/concepts/ux-900-draft/; feedback: overall direction accepted; generate characters, stations and props as separate assets for composition; make failure/stale-contact states visible on the characters; stations as dynamic as possible; courtyard/inspector split may vary by task size or worker; paper handoff reads clearly.",
+        "2026-12-07: Completed the Cedar Index studies and composable concept assets in assets/concepts/ux-900/ (DEC-024). Verified alpha PNGs, scene cues, terminal frame dimensions and workboard schema. UI-RUN-902 owns the registered test atlas and motion checks."
       ],
       "commands": []
     },

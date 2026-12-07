@@ -1,6 +1,6 @@
 # Design Specification
 
-**Accepted target, 2026-10-27 (DEC-014 + DEC-015). Implementation pending.**
+**Accepted target (DEC-014, DEC-015, DEC-024). Implementation pending.**
 
 ## 1. Experience
 
@@ -57,11 +57,25 @@ from DEC-011 without requiring the old permanent canvas layout.
 
 ### Pixel-character activity workspace
 
-Show assistant/worker identities as small original pixel characters associated
-with task/phase stations. Selecting one opens its task/run context, changes,
-checks, and output. Keep project navigation and evidence details easy to reach;
-resolve the exact room/board layout in the fresh design pass. Characters identify
-sessions, stations show task context, and links show declared dependencies/routes.
+The header keeps project, workflow revision, owner, mode and capture coverage
+visible. A compact task list shows readiness and declared prerequisites. The
+center courtyard shows the selected sessions and only relevant optional props.
+The inspector shows task, reported operation, selected evidence and its source.
+A bottom event strip preserves the chronological cursor and follow-live control.
+Selecting a task, character or station opens task/run context without losing the
+current event cursor.
+
+Give a single task a compact courtyard and an expanded command/evidence
+inspector. For several recorded sessions, give the scene more room and retain a
+readable inspector. Collapse the scene or stack the panels at narrow widths
+before sacrificing readable evidence. Keep selected identities and their
+positions stable during a view, even when filtering changes visible stations.
+Expose prerequisites and routing through selection and an explicit diagnostic
+view. The courtyard represents identified sessions and optional phase context.
+
+The [Cedar Index studies](../assets/concepts/ux-900/README.md) show both splits
+and the shared evidence fixture. See [Visual Identity](VISUAL_IDENTITY.md) for
+typography, pixel scale, the desktop/terminal label table, and static fallbacks.
 
 Poses and small motion may reinforce recorded active, waiting, blocked, or
 completed states. Idle animation cannot prove owner contact; show stale/unknown
@@ -72,6 +86,12 @@ Use new pixel art, without current RPG portraits/sprites/backgrounds or the olde
 procedural city/pigeon presentation. Keep ordinary text, output, diffs, and
 actionable controls readable rather than pixelated.
 
+Match the [first UX-900 draft](../assets/concepts/ux-900-draft/desktop-workspace-running.png)
+for character proportions, fine outlines and layered shading. The 2026-12-07
+review favored the draft's detail over the strict low-resolution study. Start
+with 48 px logical characters on 16 px tiles and use 64 px for focused pair
+framing.
+
 ### Connections expressed through activity
 
 The default living-workspace view abstracts node boxes and connector lines into
@@ -80,7 +100,8 @@ interaction animation plays**. For Agent A -> Tool/action -> Agent B, the visit
 expresses the declared relationship/action. Stations and props are optional
 context, not the required mediator. Action is a visual term, not a new node type.
 
-Use a sequence such as idle -> approach -> face target -> interact -> settle.
+Use the paper handoff by default. Walk with the sheet, plant both feet and face
+the target, extend the paper, then settle with the receiver holding it.
 The poses reflect the reported handoff, review, or explanation without inventing
 dialogue or success. Only one actor needs to move. Identity, action context and
 pending/failed state remain visible independently of playback.
@@ -99,11 +120,24 @@ relationship detail, without requiring a spatial scene.
 
 ### Sprite playback and Rust visual runtime
 
-Production deliverables are sprite sheets/atlases for idle, walking and
-interactions, with consistent frame dimensions, foot anchors, direction/facing,
-clip rectangles, durations and loop/one-shot behavior. Interaction offsets align
-two actors. Choose directional coverage in a movement prototype rather than
-assuming eight-way sets up front. Imagegen studies are not production atlases.
+UI-RUN-902 authors the registered test atlas. The concept poses and suggested
+registration below guide that prototype. Store frame rectangles, trim offsets,
+per-frame durations, facing, foot anchors and loop/one-shot flags in metadata.
+
+| Phase | Pose and registration | Initial timing |
+| --- | --- | --- |
+| Walk | Alternate near/far boot contacts with a passing pose between them. Extend the stride at contact and tuck the lifted boot under the body in passing. Follow the path using the ground foot anchor and keep the paper with the giver. | Start with 120 ms per phase and adjust in motion. |
+| Face | Plant both feet at the destination and face the receiver. Start with authored east and west facings to preserve satchel and paper handedness. | 100 ms planted hold. |
+| Handoff | Align both foot anchors at the same depth. Start with the giver 32 logical px left of the receiver at 48 px height, or 44 px left at 64 px. Receiver faces west, giver faces east. Start the reach sockets at (+16, −22) and (−16, −22) from their respective anchors at 48 px, or (+22, −29) and (−22, −29) at 64 px. Transfer the one visible sheet at contact on a shared clock. | Roughly 120 ms reach, 100 ms contact, 120 ms retract. |
+| Settle | Keep both foot positions fixed. End at the receiving pose and return to static idle with the sheet on the receiver for the represented action. | 160 ms settle. |
+
+The ground anchor is the midpoint between planted soles, measured in untrimmed
+frame coordinates. Register walking frames against the same ground origin to
+avoid foot jumps when changing poses. Offsets use whole logical pixels, x right
+and y down. Author the opposite pair orientation if needed and validate the
+socket and silhouette overlap on actual frames. Timing and reach values are
+starting points for playback testing. A table may frame the interaction, and
+the same anchors work in an open courtyard.
 
 A separate Rust visual runtime owns actor positions/facing, presentation sequences,
 clip selection and frame sampling; real execution and workflow state machines
@@ -171,9 +205,20 @@ an agent session.
 
 Echo desktop identities and task/phase stations with small cell-based characters,
 status markers, and compact task/dependency summaries. Use block glyphs only when
-supported, with ASCII/text equivalents. Preserve identity and selection across
-fallbacks rather than fitting desktop sprite sheets into terminal cells.
-Decorative motion can be disabled independently of live event updates.
+supported, with ASCII/text equivalents. At 80×24, keep project and mode above
+two compact panes (task/dependency list and selected evidence), with timeline
+and shortcuts at the bottom. Show one optional character-glyph row in the task
+pane while space allows. Hide it in focused output, at smaller sizes, or with
+`g` so command output has priority. The session IDs, roles, selected action
+and status stay visible as text. See the
+[eight terminal screens](../assets/concepts/ux-900/terminal/terminal-80x24.txt).
+
+At narrower widths, show one pane at a time using Tab and retain selection,
+event cursor and scroll position. Use end truncation for list entries and
+scrolling or wrapping in detail, with the full path available there. Keep mode,
+coverage and keyboard hints visible. Use `j/k` for selection, Enter for details,
+`h/l` to seek, `F` to follow live and `?` for all shortcuts. Disable
+decorative motion independently of live event updates.
 
 The terminal workspace is distinct from the CLI machine-output interface.
 Redirected CLI/MCP use must never receive full-screen escape sequences.
