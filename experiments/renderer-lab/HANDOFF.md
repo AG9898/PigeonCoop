@@ -50,3 +50,36 @@ against DEC-014/015/016. Native Windows and physical platform verification remai
 separate work. No canonical workboard tasks were inserted or marked complete.
 
 The comparison viewer now defaults to the accepted Pixi Canvas 8.22 + Rust/WASM + packed-atlas configuration. Reference WebGL/JS/untrimmed probes select their alternatives explicitly. The no-query default was captured on WSL in evidence/linux-webkit-checkpoint/.
+
+## UI-RUN-902 registered handoff (2026-12-08)
+
+The new pair fixture uses the registered UX-900 PNG and JSON assets, a
+deterministic Rust sampler and the existing WSL Pixi Canvas baseline. It adds
+support-sole offsets, a planted facing pose, timed paper transfer and explicit
+static interruption behavior. The Rust sample supplies the replay frame and
+cursor, motion preference, and actor cues. S-01 goes grey with `?` until
+contact returns. W-02 is muted with `×` on cancellation and marked `NEW`
+when a report supersedes its visit. Reduced motion uses a plate and settled
+poses. The inspector labels the cues. The terminal output supports `[REPLAY]`,
+`[RM]`, `S?`, `Wx` and `W+` with equivalent text. See DEC-025 for the playback
+and drawing boundary.
+
+The previous Node canvas capture route has been removed. Its RAF shim let
+Pixi's renderer system ticker run with the native canvas adapter, and each shot
+read back two canvas buffers for pixel comparison. The memory spike's exact
+cause remains unresolved. The replacement uses one headless Chrome page,
+fixed-time drawing and bounded shutdown. The 12 existing shots in
+`evidence/ux-900-handoff/` confirmed gait, facing and handoff in the first
+review. The scene cues were recaptured with the same shot list on 2026-12-08 and reviewed
+at scene scale (stale `?`, cancelled `×`, superseded `NEW`, replay frame, reduced-motion plate).
+See the [capture command and shot
+index](README.md#cedar-index-handoff-ui-run-902).
+
+Linux native tests check the sampler and Macroquad frame rectangles without
+opening a window. The Node parity check compares 1,768 native and WASM snapshots
+in reverse seek order. WASM tests also check the cue enum at shot times and
+observation boundaries.
+
+UI-RUN-902 remains in progress for visual review. Earlier webview and native
+drawing evidence applies to the comparison fixture. Native Windows execution
+and physical platform qualification remain open.

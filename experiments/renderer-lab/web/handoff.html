@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cedar Index handoff</title>
+<style>
+  :root { color-scheme: dark; background: #19241f; color: #eef3e6; font: 1rem system-ui, sans-serif; }
+  body { margin: 2rem auto; max-width: 60rem; padding: 0 1rem; }
+  h1 { margin-bottom: .5rem; }
+  main { display: grid; grid-template-columns: minmax(0, 2fr) minmax(15rem, 1fr); gap: 1.25rem; }
+  canvas { display: block; width: min(100%, 576px); height: auto; image-rendering: pixelated; }
+  label { display: inline-flex; align-items: center; gap: .5rem; }
+  input[type=range] { width: 100%; margin: 1rem 0; }
+  button, select { font: inherit; }
+  dl { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+  dd { margin: 0; }
+  @media (max-width: 700px) { main { grid-template-columns: 1fr; } }
+</style>
+<body>
+<h1>Cedar Index handoff</h1>
+<p>Synthetic replay · UX-900 test atlas</p>
+<main>
+  <section aria-label="Character scene">
+    <canvas id="scene" width="192" height="112" aria-label="Replay of worker W-02 and steward S-01"
+      aria-describedby="time cues"></canvas>
+    <label for="cursor">Replay cursor</label>
+    <input id="cursor" type="range" min="0" max="2200" value="0">
+    <button id="play" type="button">Play</button>
+    <label><input id="reduced" type="checkbox"> Reduced motion</label>
+  </section>
+  <section aria-label="Fixture evidence">
+    <label>Fixture
+      <select id="scenario">
+        <option value="normal">Paper handoff</option>
+        <option value="stale">Owner contact lost</option>
+        <option value="cancelled">Cancellation</option>
+        <option value="superseded">Superseding report</option>
+      </select>
+    </label>
+    <dl>
+      <dt>Cursor</dt><dd id="time"></dd>
+      <dt>Recorded status</dt><dd id="status"></dd>
+      <dt>Owner contact</dt><dd id="coverage"></dd>
+      <dt>Recorded evidence</dt><dd id="report"></dd>
+      <dt>Visual pose</dt><dd id="phase"></dd>
+      <dt>Paper in scene</dt><dd id="paper"></dd>
+      <dt id="cue-label" hidden>Scene cues</dt><dd id="cues" hidden></dd>
+    </dl>
+    <output id="error" role="alert"></output>
+  </section>
+</main>
+<script type="module" src="/handoff-view.mjs"></script>
+</body>
+</html>

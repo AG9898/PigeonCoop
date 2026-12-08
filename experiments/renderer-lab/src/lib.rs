@@ -1,5 +1,6 @@
 //! Synthetic presentation only: no executor, workflow mutations, timers or IPC.
 use serde::{Deserialize, Serialize};
+pub mod handoff;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
 

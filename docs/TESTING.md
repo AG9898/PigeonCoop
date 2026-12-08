@@ -792,6 +792,48 @@ that signs remain readable with 48 px logical characters and that a glyph-free
 80×24 output view retains the session, action and capture labels.
 
 The design pass checks PNG alpha, visible scene-scale cues and the terminal
-frame dimensions. UI-RUN-902 validates registered frame alignment, replay seeks
-and interruption in motion. Separate native Windows and Linux tests verify
-real input and display behavior during client implementation.
+frame dimensions. Separate native Windows and Linux tests verify real input
+and display behavior during client implementation.
+
+### UI-RUN-902 registered handoff
+
+From `experiments/renderer-lab/`, run the non-rendering checks:
+
+```sh
+CARGO_BUILD_JOBS=4 cargo test --features native
+python3 scripts/check-ux900-atlas.py
+timeout 60 node --max-old-space-size=768 --test scripts/handoff.test.mjs
+```
+
+The Rust cases cover support-sole continuity, facing and contact offsets,
+paired timing and paper ownership, seeks, stale contact and reconnection,
+cancellation, superseding reports, reduced motion, terminal cue text and
+immediate recorded outcomes. Macroquad checks frame rectangles without opening
+a window. The atlas check reads the actual PNG. The Node test checks WASM
+frames against the manifest and exported timings, and asserts actor cues,
+replay mode and reduced motion at the 12 shot times and cue changes at
+observation boundaries. For native/WASM parity, export the fixture snapshots
+and pass their path to the same Node test:
+
+```sh
+handoff_snapshots=$(mktemp)
+CARGO_BUILD_JOBS=4 cargo run --quiet --bin handoff-fixture > "$handoff_snapshots" &&
+  HANDOFF_NATIVE_SNAPSHOTS="$handoff_snapshots" timeout 60 node --max-old-space-size=768 --test scripts/handoff.test.mjs
+rm -f "$handoff_snapshots"
+```
+
+Browser evidence for the cues was recaptured on 2026-12-08 (12 shots, Node driver
+peak RSS about 175 MB under the 2 GB cap). To recapture, after `npm ci` and
+`node scripts/prepare-assets.mjs` in the lab, use the memory-limited command:
+
+```sh
+systemd-run --user --scope -p MemoryMax=2G node scripts/screenshot-handoff.mjs
+```
+
+Review the 12 PNGs under `evidence/ux-900-handoff/` for walking-foot
+continuity, facing and paper alignment. Check the replay frame, grey S-01
+with `?`, muted W-02 with `×`, W-02 with `NEW`, and the reduced-motion
+plate with static end poses. Check each against the text in the inspector.
+The fixed cursor times are in the [lab shot index](../experiments/renderer-lab/README.md#cedar-index-handoff-ui-run-902).
+Chrome evidence covers this browser fixture,
+while new Tauri/webview and native Windows execution checks remain open.

@@ -120,9 +120,9 @@ relationship detail, without requiring a spatial scene.
 
 ### Sprite playback and Rust visual runtime
 
-UI-RUN-902 authors the registered test atlas. The concept poses and suggested
-registration below guide that prototype. Store frame rectangles, trim offsets,
-per-frame durations, facing, foot anchors and loop/one-shot flags in metadata.
+UI-RUN-902 registers a 48 px test pair on a 16 px grid from the UX-900 concepts.
+Its atlas and manifest supply frame rectangles, per-frame durations, facing,
+foot anchors and loop/one-shot flags. The table gives the initial art direction.
 
 | Phase | Pose and registration | Initial timing |
 | --- | --- | --- |
@@ -139,21 +139,37 @@ socket and silhouette overlap on actual frames. Timing and reach values are
 starting points for playback testing. A table may frame the interaction, and
 the same anchors work in an open courtyard.
 
-A separate Rust visual runtime owns actor positions/facing, presentation sequences,
-clip selection and frame sampling; real execution and workflow state machines
-remain outside it. Compare a hand-built atlas/clip player with a reusable
-animation library using one walking-and-interaction prototype. Drawing-backend
-choice stays separate: the current Tauri/webview can draw sampled scene state;
-a Rust-rendered surface requires an explicit integration decision. No full game
-framework or renderer rewrite is committed by this clarification.
+In the test atlas, the giver and receiver share a baseline with their anchors
+30 logical pixels apart. The giver's contact socket is (+20, −17) and the
+receiver's is (−10, −17). Rust holds the support sole across each 120 ms contact
+and 100 ms passing pose, then holds the planted pose for 100 ms. The 120/100/120 ms
+paired clip shows a single sheet with the giver through contact and with the
+receiver on release. Both actors settle for 160 ms at the target anchors.
+
+The Rust sampler owns positions, facing and clip timing. Pixi Canvas draws
+explicit frame selections from the sampled scene, and a native Macroquad unit
+test checks that its animation helper accepts the same atlas rectangles. The
+prototype uses no game engine for choreography (DEC-025).
 
 Playback never gates real execution, acknowledgment or completion. New events,
 cancellation, stale contact, layout changes and replay seeks can interrupt/settle
 sequences. Reconstruct reproducible presentation from recorded event position/time
 and stable scene layout; seeking must not play a backlog of walking animations.
-Reduced motion uses immediate reposition/static interaction poses. Terminal
-clients translate visit/interact phases to cell movement or compact text without
-needing raster playback.
+Reduced motion uses immediate placement in the registered settled pose, with a
+persistent indicator. In the Cedar Index fixture the sampler exposes one typed
+cue per actor plus replay mode and motion preference. Both Canvas adapters draw
+the same cues and the inspector gives their text equivalents. This prototype
+samples replay, stale contact, cancellation, superseding reports and reduced
+motion. Review, failure and simulation cues are defined in the visual identity
+state table.
+
+| Sampled state | Scene cue | Terminal cell and text |
+| --- | --- | --- |
+| Owner contact stale | Grey S-01 with `?`. W-02 holds its interrupted pose. Reconnection clears the marker and preserves that pose. | `S?` · S-01 contact unknown · Last recorded status |
+| Cancellation observed | Muted W-02 with a neutral `×` at the interrupted position. | `Wx` · W-02 visit cancelled |
+| New report supersedes visit | W-02 holds its interrupted pose in color with a `NEW` badge. | `W+` · W-02 visit superseded by a new report |
+| Replay | Blue scene border and persistent replay cursor plate. | `[REPLAY]` · Cursor time |
+| Reduced motion | `REDUCED MOTION` plate and static poses with instant changes at observed events. | `[RM]` · Reduced motion |
 
 ### Project overview and navigation
 

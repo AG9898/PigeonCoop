@@ -43,6 +43,72 @@ fixture frontend on unused loopback port 1420 and isolated XDG data/config dirs.
 Run it under Xvfb/dbus-run-session with `PIGEONCOOP_PRIVATE_DISPLAY=1` and
 `LIBGL_ALWAYS_SOFTWARE=1`. The verdict documents extracted WebKit/Cairo tools.
 
+## Cedar Index handoff (UI-RUN-902)
+
+The registered 48 px test pair uses Rust for deterministic playback, pinned
+PixiJS 8.22 Canvas for drawing, and a small HTML evidence inspector. The
+native fixture exporter accepts `--terminal` for a cell/text example and
+defaults to JSON snapshots. The atlas PNG, clip JSON, registration manifest
+and compiled sampler are under `assets/ux-900/`.
+
+Rust samples the actor cues, replay mode and motion preference. Both drawing
+adapters use the same programmatic badges and muted sprite pixels. The
+inspector gives equivalent text. The terminal example uses `[REPLAY]` with
+cursor time, `S?` for contact unknown, `Wx` for a cancelled visit, `W+` for
+a visit superseded by a new report, and `[RM]` for reduced motion.
+
+The 12 existing screenshots cover the first review of the walk, facing and
+handoff. The scene cues were recaptured with the same
+shot list on 2026-12-08. From `experiments/renderer-lab/`, prepare the pinned npm
+dependencies and browser bundle once:
+
+```sh
+npm ci
+node scripts/prepare-assets.mjs
+```
+
+Capture with the recommended memory-limited scope:
+
+```sh
+systemd-run --user --scope -p MemoryMax=2G node scripts/screenshot-handoff.mjs
+```
+
+The script serves the lab on loopback and uses one headless
+`/usr/bin/google-chrome` instance. It has a 40-second capture budget and a
+45-second overall deadline including shutdown. Its capture-only replay hook
+draws once per PNG. Output goes to `evidence/ux-900-handoff/`.
+
+| PNG | Replay time | Pose or fixture |
+| --- | ---: | --- |
+| `01-walk-contact.png` | 460 ms | Contact |
+| `02-walk-passing.png` | 580 ms | Passing |
+| `03-walk-next-contact.png` | 680 ms | Next contact |
+| `04-feet-planted.png` | 900 ms | Planted, facing the steward |
+| `05-reach.png` | 1040 ms | Reach |
+| `06-paper-contact.png` | 1140 ms | Paper contact |
+| `07-release-receive.png` | 1260 ms | Release and receive |
+| `08-settled.png` | 1500 ms | Settled |
+| `09-stale-contact.png` | 1140 ms | Grey S-01 with `?` and interrupted W-02 |
+| `10-cancelled.png` | 1160 ms | Muted W-02 with `×` |
+| `11-superseded.png` | 1140 ms | W-02 with `NEW` |
+| `12-reduced-motion.png` | 1140 ms | Static settled pair with a reduced-motion plate |
+
+Compare the walk frames for support-sole continuity and the paired frames for
+facing, a shared ground line and one visible sheet through transfer. Check the
+blue replay frame and cursor plate in all shots. Compare the badges with the
+recorded outcome, coverage and cue text in the inspector.
+
+To regenerate the retained atlas and sampler after changing the art,
+registration or Rust, use Pillow and a Rust toolchain with the
+`wasm32-unknown-unknown` target installed:
+
+```sh
+python3 scripts/register-ux900.py
+python3 scripts/check-ux900-atlas.py
+CARGO_BUILD_JOBS=4 cargo build --lib --release --target wasm32-unknown-unknown
+cp target/wasm32-unknown-unknown/release/pigeoncoop_renderer_lab.wasm assets/ux-900/presentation.wasm
+```
+
 ## Scope limits
 
 Rust sampling passes on Linux and as the same WASM module in Windows/Linux.

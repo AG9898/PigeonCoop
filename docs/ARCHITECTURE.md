@@ -109,12 +109,16 @@ RunStatus/NodeStatus. Default edges become an agent visiting another and playing
 an interaction, with stations as optional context. Stable scene layout and clip
 metadata support replay reconstruction and reduced-motion fallback.
 
-Prototype hand-built playback versus a reusable animation library before choosing
-the implementation. Keep drawing behind a separate boundary: the current Tauri
-webview can draw sampled state, while a Rust-rendered surface needs an explicit
-integration decision. No full game engine or renderer rewrite is implied.
-Terminal clients may use cell/text visit phases instead of raster frames.
-Playback never delays actual workflow events.
+UI-RUN-902 prototypes that boundary in the renderer lab (DEC-025). Rust projects
+the synthetic observations at a requested replay time and returns recorded
+status, contact and report alongside the visual phase and each actor's frame
+rectangle, ground position, foot anchor and facing. The same sampler compiles
+to WASM for in-process webview sampling. Pixi Canvas draws those frames,
+Macroquad can consume the same rectangles, and the native fixture demonstrates
+a terminal cell/text projection. The browser path fits the existing Tauri shell
+without per-frame IPC. A native drawing surface inside the shell would require
+separate integration and platform checks. Playback never delays actual workflow
+events.
 
 Simulation uses explicit mock outcomes for routes, reviews, retries, and limits.
 It may write isolated application-owned simulation data, but cannot invoke real

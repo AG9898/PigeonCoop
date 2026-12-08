@@ -292,3 +292,9 @@ atlas exports, and a small compiled WASM artifact. `web/draw-adapters.mjs` share
 scene semantics across Canvas/Pixi; `scripts/` contains asset, native/webview,
 CLI lifecycle and screenshot conformance probes. `PRODUCT_VERDICT.md` summarizes
 results; generated screenshots/raw measurements remain local under `evidence/`.
+
+UI-RUN-902 adds `src/handoff.rs` and the native snapshot/text exporter
+`src/bin/handoff-fixture.rs`. `assets/ux-900/` contains the registered test
+atlas PNG, atlas JSON, manifest and retained Rust/WASM sampler. `web/handoff.html`
+and its ES modules implement the replay fixture. `scripts/screenshot-handoff.mjs`
+captures fixed poses into `evidence/ux-900-handoff/` (captured 2026-12-08).

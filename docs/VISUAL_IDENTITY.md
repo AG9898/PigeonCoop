@@ -94,10 +94,12 @@ state or coverage cues, since replay and simulation can show their own failures.
 | Running, reported handoff | `REAL` · `Running · Handoff reported` | Worker carries paper toward facing receiver. | `[REAL]` · `Running` · `Handoff reported to S-01` |
 | Review waiting | `Review waiting` · `Review requested` | Hold the sheet at Review with an amber pause marker. | `[REAL]` · `Waiting` · `Human review requested` · `Pending decision` |
 | Recorded check failure | `Failure` · `Check failed` plus exit code | Worker stands stopped at Check with a red exclamation plate. | `[REAL]` · `Failed` · `FAIL (exit 101)` |
-| Stale owner contact | `Stale contact` · `S-01 contact unknown` · `Last recorded: Running` | Grey owner and question marker at last recorded position. | `[REAL]` · `Owner contact unknown` · `Last recorded: Running` · `Current outcome unknown` |
-| Replay | `REPLAY` · `14:04 Patch` · `Before handoff` | Historical placement with blue rewind marker and in-scene time plate. | `[REPLAY]` · `Snapshot at Patch` · `Read-only` |
+| Stale owner contact | `Stale contact` · `S-01 contact unknown` · `Last recorded: Running` | Grey owner with a question marker. The visitor settles at its interrupted position. | `S?` · `Owner contact unknown` · `Last recorded: Running` · `Current outcome unknown` |
+| Observed cancellation | `Visit cancelled` | Muted visitor at its interrupted position with a neutral × badge. | `Wx` · `Visit cancelled` |
+| Superseding report | `Visit superseded by a new report` | Visitor at its interrupted position with a NEW badge. | `W+` · `Visit superseded by a new report` |
+| Replay | `REPLAY` · `14:04 Patch` · `Before handoff` | Historical placement with a blue frame and in-scene time plate. | `[REPLAY]` · `Snapshot at Patch` · `Read-only` |
 | Simulation | `SIMULATION` · `Mock outcome` | Mock plate, violet dashed scene frame and fixture markers on actors. | `[SIMULATION]` · `Mock events` · `MOCK PASS` |
-| Reduced motion / missing art | Keep mode and state labels, plus fallback reason when relevant. | Instant pose or neutral token with session ID and role. | Keep mode/state and role text. Use static glyphs, ASCII or text only. |
+| Reduced motion / missing art | Keep mode and state labels, plus fallback reason when relevant. | Instant pose with a REDUCED MOTION plate, or neutral token with session ID and role for missing art. | `[RM]` · `Reduced motion`. Keep mode, state and role text for a missing-art fallback. |
 
 Do not invent percentages, confidence, token totals, or health bars where the
 source has not supplied measurable data. Animation may indicate an active
@@ -155,7 +157,11 @@ selected phase while selection and evidence remain stable. If poses are
 unavailable, use instant placement with static art. If art is missing, use
 neutral labeled tokens, and if the scene is unavailable, expose the same
 selected session, action and state as text alongside the evidence.
-UI-RUN-902 owns authored frame registration and the test atlas.
+UI-RUN-902's [registered test atlas](../experiments/renderer-lab/assets/ux-900/manifest.json)
+uses the UX-900 worker and steward concept crops with 48 px opaque character
+height on a 16 px scene grid. It provides east-facing giver and west-facing
+receiver poses for one encounter. Opposite facings, additional gaits and
+production-quality animation still require authored frames.
 
 Check desktop and terminal layouts using real project names, long paths, dense
 task lists, failed checks, lost owner contact, and missing artifacts. Record

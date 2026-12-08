@@ -1341,6 +1341,60 @@ Native Windows and Linux viewer verification remain implementation work.
 Assistant execution, persisted run state and DEC-016's scoped renderer baseline
 continue under their existing contracts.
 
+## DEC-025 — Deterministic Cedar Index handoff playback (UI-RUN-902, 2026-12-08)
+
+**Context**
+
+DEC-016 established the WSL viewer baseline. UX-900 established the character
+and paper-handoff direction. UI-RUN-902 trials a registered pair with a replay
+cursor that can jump across an interaction or an interruption.
+
+**Decision**
+
+Keep the prototype's choreography in a small native/WASM Rust sampler. Given
+fixture observations and a cursor, it samples visits, sole-aligned movement,
+paired frames and static fallbacks. Recorded status, report and contact project
+directly from the observations. The browser selects the sampled atlas frame
+with PixiJS 8.22 `AnimatedSprite.gotoAndStop` and draws via CanvasRenderer.
+Auto-update is disabled. The same pose data can drive a direct Canvas
+adapter, a native renderer or a terminal phase and evidence line.
+
+The native/WASM sample carries a typed cue for each actor, along with replay
+mode and motion preference. Lost contact marks S-01 with `?` and desaturation
+while W-02 settles. Cancellation marks a muted W-02 with `×`. A superseding
+report marks W-02 with `NEW`. The Canvas adapters render these choices plus
+the replay border, cursor plate and reduced-motion plate. The terminal has
+corresponding cells and text. Cue selection changes only the presentation.
+
+**Alternatives and tradeoffs**
+
+Pixi's sprite helper handles texture selection. Letting it advance on its own
+clock would require reconstructing clip phase and coordination across both
+actors on each seek. Macroquad's experimental helper can select the same
+registered grid rectangles in a native unit test. Its fixed-FPS animation
+description would need external timing for the unequal pose holds. The Rust
+sampler keeps both adapters on one timeline at the cost of maintaining the pose
+durations, support-sole offsets and interruption logic together. Inspector
+text alone left the three interrupted scenes visually alike. Static badges
+make them distinct at a fixed cursor and preserve readable text equivalents.
+
+Continue using the DEC-016 webview path for this prototype. Its evidence controls
+fit alongside the canvas and WASM samples within the drawing process. A native
+Rust surface can avoid the webview and draw the same rectangles. It would need
+its own window/input integration or an explicit desktop embedding design.
+The earlier lab exercised native Macroquad and Pixi Canvas in the Linux Tauri
+shell. This pair adds native Linux sampler and rectangle checks.
+
+**Follow-up**
+
+The first 12 captures confirmed gait, facing and paper alignment. The scene cues
+were recaptured with the same shot list on 2026-12-08 and reviewed: stale,
+cancelled, superseded and reduced-motion presentations and the replay framing
+are distinct at scene scale. Native Windows execution, platform input/DPI
+and production integration remain follow-up work. This decision covers the
+prototype playback boundary. Production renderer and game-framework decisions
+remain outside UI-RUN-902.
+
 ## Open implementation details
 
 The accepted product direction is settled. Exact wire names, versioned payloads,

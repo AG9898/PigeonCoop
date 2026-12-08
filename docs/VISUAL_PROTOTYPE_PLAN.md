@@ -1,6 +1,6 @@
 # Living Workspace Prototype Plan
 
-**Proposed experiment, 2026-10-27. No renderer or library selection is accepted.**
+**Proposed 2026-10-27. DEC-016 records the accepted WSL baseline and §10 tracks the handoff prototype.**
 
 The user prefers the second imagegen character draft (V2). Preserve its identity,
 proportions, clothing and warm pixel-world direction while developing genuinely
@@ -232,3 +232,33 @@ recommendation-only statements above are historical. No production migration,
 physical platform qualification or native Windows release pass is implied.
 Source, registered assets, raw evidence and screenshots are retained with the
 [handoff](../experiments/renderer-lab/HANDOFF.md) for resumption.
+
+## 10. Registered Cedar Index handoff (UI-RUN-902)
+
+The lab uses a 13-frame test atlas derived from the UX-900 concept crops. Its
+44×52 px cells preserve 48 px character height with transparent margins. Atlas
+JSON carries the rectangles, durations and clip tags. The manifest adds integer
+foot anchors, facing, loop behavior, sole offsets and the paired contact sockets.
+The Python check validates the alpha, bounds, support soles and contact seam
+against the actual 176×208 PNG.
+
+The worker takes three contact/passing steps to the west-facing steward, plants,
+reaches, hands over the sheet and settles. The fixture's recorded success becomes
+visible at 520 ms while the walk is still underway. Seeks reconstruct the pose
+from the chosen time. Stale contact and superseding evidence clear the visit
+during the walk, and cancellation clears it at paper contact. Reconnection
+preserves the interrupted pose and clears the stale marker. Rust samples a
+typed cue per actor through the native and WASM entry points. The browser
+draws a grey S-01 with `?`, a muted W-02 with `×` on cancellation, or a
+`NEW` badge on W-02 when a report supersedes the visit. The blue replay frame
+and cursor stay visible with those cues. Reduced motion adds a static plate
+and places the pair at the registered destination with the same recorded
+observations. The inspector and terminal provide equivalent text.
+
+DEC-025 records the playback tradeoff and the webview/native boundary. This
+two-actor trial is scoped to the handoff and uses a straight path. The earlier
+lab contains the renderer comparison, obstacle and load studies. The new
+screenshots confirmed the gait, facing and paper transfer in the first pass.
+The cue update was recaptured with the same 12 shots on 2026-12-08; the
+markers, muted poses and static plates were reviewed at scene scale. This handoff has Linux native sampling coverage. Native Windows
+execution and new webview and physical display checks remain open.

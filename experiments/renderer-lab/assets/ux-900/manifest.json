@@ -1,0 +1,146 @@
+{
+  "version": 1,
+  "kind": "test atlas",
+  "logicalCharacterHeight": 48,
+  "tileSize": 16,
+  "frames": [
+    {
+      "footAnchor": [
+        20,
+        49
+      ],
+      "facing": "east"
+    },
+    {
+      "footAnchor": [
+        20,
+        49
+      ],
+      "facing": "west"
+    },
+    {
+      "footAnchor": [
+        20,
+        49
+      ],
+      "facing": "east"
+    },
+    {
+      "footAnchor": [
+        20,
+        49
+      ],
+      "facing": "east"
+    },
+    {
+      "footAnchor": [
+        20,
+        49
+      ],
+      "facing": "east"
+    },
+    {
+      "footAnchor": [
+        20,
+        49
+      ],
+      "facing": "east"
+    },
+    {
+      "footAnchor": [
+        20,
+        49
+      ],
+      "facing": "east"
+    },
+    {
+      "footAnchor": [
+        20,
+        49
+      ],
+      "facing": "east"
+    },
+    {
+      "footAnchor": [
+        20,
+        49
+      ],
+      "facing": "west"
+    },
+    {
+      "footAnchor": [
+        20,
+        49
+      ],
+      "facing": "west"
+    },
+    {
+      "footAnchor": [
+        20,
+        49
+      ],
+      "facing": "west"
+    },
+    {
+      "footAnchor": [
+        20,
+        49
+      ],
+      "facing": "east"
+    },
+    {
+      "footAnchor": [
+        20,
+        49
+      ],
+      "facing": "west"
+    }
+  ],
+  "clips": {
+    "giver-idle": {
+      "loop": true
+    },
+    "receiver-idle": {
+      "loop": true
+    },
+    "walk": {
+      "loop": true
+    },
+    "face": {
+      "loop": false
+    },
+    "give": {
+      "loop": false
+    },
+    "receive": {
+      "loop": false
+    },
+    "giver-settle": {
+      "loop": false
+    },
+    "receiver-settle": {
+      "loop": false
+    }
+  },
+  "walk": {
+    "rearSoleX": -10,
+    "frontSoleX": 8,
+    "passingSoleX": 0,
+    "plantedRearSoleX": -4,
+    "steps": 3
+  },
+  "handoff": {
+    "giverFromReceiver": [
+      -30,
+      0
+    ],
+    "giverSocket": [
+      20,
+      -17
+    ],
+    "receiverSocket": [
+      -10,
+      -17
+    ]
+  }
+}

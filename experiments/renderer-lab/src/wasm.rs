@@ -21,3 +21,20 @@ pub extern "C" fn sample_frame(time_ms: u32, count: u32, scenario: u32, reduced:
 pub extern "C" fn frame_length() -> usize {
     FRAME.with(|frame| frame.borrow().len())
 }
+
+#[no_mangle]
+pub extern "C" fn sample_handoff(time_ms: u32, scenario: u32, reduced: u32) -> *const u8 {
+    use crate::handoff::{sample, Scenario, DURATION_MS};
+    let scenario = match scenario {
+        0 => Scenario::Normal,
+        1 => Scenario::Stale,
+        2 => Scenario::Cancelled,
+        _ => Scenario::Superseded,
+    };
+    let scene = sample(time_ms.min(DURATION_MS), scenario, reduced != 0);
+    FRAME.with(|frame| {
+        let mut bytes = frame.borrow_mut();
+        *bytes = serde_json::to_vec(&scene).expect("handoff fixture serialization");
+        bytes.as_ptr()
+    })
+}

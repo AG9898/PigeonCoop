@@ -1,7 +1,7 @@
 {
   "project": {
     "name": "PigeonCoop",
-    "updated_at": "2026-12-07T16:44:23Z",
+    "updated_at": "2026-12-08T15:57:14Z",
     "source_docs": [
       "docs/README.md",
       "docs/PRD.md",
@@ -3695,7 +3695,7 @@
         "docs/VISUAL_PROTOTYPE_PLAN.md"
       ],
       "estimate": "M",
-      "status": "todo",
+      "status": "done",
       "priority": "medium",
       "type": "implementation",
       "summary": "Choose the Rust presentation runtime through a bounded walking/interaction prototype before client implementation.",
@@ -3703,7 +3703,8 @@
       "notes": [
         "Inserted 2026-12-04 from docs/implementation-tasks.draft.json and revised for DEC-017.",
         "Imagegen concepts are not registered production sprite sheets; use a new test atlas with explicit metadata.",
-        "V2 is the preferred retained character concept. VISUAL_PROTOTYPE_PLAN.md proposes the asset pipeline and candidate experiment; no renderer/library is selected yet."
+        "V2 is the preferred retained character concept. VISUAL_PROTOTYPE_PLAN.md proposes the asset pipeline and candidate experiment; no renderer/library is selected yet.",
+        "2026-12-08: Done via Codex (build) + headless capture by Claude/user. Registered 48 px test atlas, Rust/WASM handoff sampler with typed scene cues, Pixi Canvas viewer; 12 shots in experiments/renderer-lab/evidence/ux-900-handoff/. DEC-025. Native Windows execution remains unverified (DEC-017)."
       ],
       "commands": [
         "cargo test --workspace --exclude agent-arcade"
